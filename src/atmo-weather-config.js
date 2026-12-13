@@ -45,6 +45,14 @@ export const CONFIG_DEFAULTS = Object.freeze({
   effect_snow_edge: true,
   effect_spill: false,
   effect_text_scrim: true,
+  // Seasons are off until you switch them on; then every part is on.
+  seasonal: "off",
+  seasonal_lights_style: "warm",
+  seasonal_lights: true,
+  seasonal_flyovers: true,
+  seasonal_star: true,
+  seasonal_fireworks: true,
+  seasonal_meteors: true,
 });
 
 // Performance presets. Every value applies while the config does not set
@@ -131,6 +139,8 @@ const STRING_ONLY_KEYS = Object.freeze([
   "image_folder",
   "image_folder_type",
   "forecast_curve",
+  "seasonal",
+  "seasonal_lights_style",
 ]);
 
 function renameKey(obj, oldKey, newKey) {

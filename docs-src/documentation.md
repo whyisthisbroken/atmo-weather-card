@@ -1201,9 +1201,12 @@ Card editor
 │  │                snow_density, effect_snow_edge, effect_spill
 │  ├─ Night sky ▸ effect_shooting_stars, shooting_star_rate,
 │  │              effect_comets, comet_rate, star_animation_speed
-│  └─ Birds & planes ▸ fauna_birds, fauna_bird_density, bird_animation_speed,
-│                      fauna_bird_flock_size, fauna_birds_at_night,
-│                      fauna_planes, fauna_plane_density, fauna_plane_speed
+│  ├─ Birds & planes ▸ fauna_birds, fauna_bird_density, bird_animation_speed,
+│  │                   fauna_bird_flock_size, fauna_birds_at_night,
+│  │                   fauna_planes, fauna_plane_density, fauna_plane_speed
+│  └─ Seasons ▸ seasonal, seasonal_lights_style, seasonal_lights,
+│               seasonal_flyovers, seasonal_star, seasonal_fireworks,
+│               seasonal_meteors
 ├─ Images
 │  ├─ image_day, image_night (with preview)
 │  ├─ Day & night ▸ image_night_source, image_transition
@@ -2777,6 +2780,38 @@ fauna_plane_density: 0.7 # 30% fewer planes
 fauna_bird_flock_size: 10 # Higher average flock size (the real count still varies)
 fauna_birds_at_night: false # No birds at night
 fauna_plane_speed: 1.5 # Planes 50% faster
+```
+
+### Seasons
+
+Christmas, New Year's Eve, Halloween and the nights of the big meteor showers. Off until you switch it on; with `seasonal: auto` the card follows the date in the time zone your Home Assistant shows times in.
+
+| When | What you see |
+| :--- | :--- |
+| 1 December to 6 January | Fairy lights along the top edge, and now and then on a clear night Santa's sleigh with his reindeer across the moon. |
+| 24 and 25 December | The Christmas star at night, high up opposite the moon. |
+| 31 December | A few rockets from 18:00, the big show from midnight for about a quarter of an hour, fading out until 01:00. |
+| 25 to 31 October | Pumpkin lanterns along the top edge, and at night a witch with her cat on a broom, trailing a green comet tail. |
+| Meteor shower nights | Up to six times as many shooting stars, all flying straight away from one point in the sky: Quadrantids (3 January), Lyrids (22 April), Eta Aquariids (6 May), Perseids (12 August), Orionids (21 October), Leonids (17 November), Geminids (14 December), and a little more on the nights around each peak. |
+
+A night counts until 06:00 the next morning, so the meteor shower of the 12th still runs at 02:00 on the 13th.
+
+| Option                  | Type      | Default | Description |
+| :---------------------- | :-------- | :------ | :---------- |
+| `seasonal`              | `string`  | `off`   | `off`, `auto` (follows the date), or one season whatever the date, to try it out: `christmas`, `new_year`, `halloween`, `meteors`. |
+| `seasonal_lights_style` | `string`  | `warm`  | The Christmas lights: `warm` (warm white) or `multi` (colourful). Halloween always has pumpkins. |
+| `seasonal_lights`       | `boolean` | `true`  | Fairy lights and pumpkin lanterns along the top edge, dimmer by day. |
+| `seasonal_flyovers`     | `boolean` | `true`  | The sleigh at Christmas and the witch at Halloween, at night when the sky is clear. |
+| `seasonal_star`         | `boolean` | `true`  | The Christmas star on the nights of 24 and 25 December. |
+| `seasonal_fireworks`    | `boolean` | `true`  | Fireworks on New Year's Eve, at night only. |
+| `seasonal_meteors`      | `boolean` | `true`  | More shooting stars on meteor shower nights. Needs `effect_shooting_stars`, a dark theme and `perf_effects` `1` or higher, like the shooting stars themselves. |
+
+```yaml scene=night
+type: custom:atmo-weather-card
+weather_entity: weather.your_weather_entity
+seasonal: auto # follows the date
+seasonal_lights_style: multi # colourful Christmas lights
+seasonal_fireworks: false # no fireworks on New Year's Eve
 ```
 
 ### Animation

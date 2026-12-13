@@ -1,0 +1,295 @@
+import { errors, makeHass, mountCard, runFrames, seedRandom } from "./helpers/dom.js";
+import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
+
+import "../src/atmo-weather-card.js";
+import {
+  applySeasons,
+  datePartsAt,
+  drawFireworks,
+  drawSeasonFront,
+  drawSeasonSky,
+  seasonAt,
+  seasonsConfig,
+} from "../src/atmo-weather-seasons.js";
+import { timeZoneOf } from "../src/atmo-weather-conditions.js";
+import { drawShootingStars } from "../src/atmo-weather-animations.js";
+import { CONFIG_DEFAULTS, migrateConfig } from "../src/atmo-weather-config.js";
+
+afterEach(() => {
+  assert.deepEqual(errors.splice(0), []);
+});
+
+// A date in UTC, read in UTC, so the tests do not depend on the machine.
+const at = (iso) => seasonAt(new Date(iso + "Z"), "auto", "UTC");
+
+test("Christmas runs from 1 December to 6 January, the star on 24 and 25 December", () => {
+  assert.equal(at("2026-11-30T20:00:00").christmas, false);
+  assert.equal(at("2026-12-01T00:00:00").christmas, true);
+  assert.equal(at("2027-01-06T22:00:00").christmas, true);
+  assert.equal(at("2027-01-07T12:00:00").christmas, false);
+  assert.equal(at("2026-12-23T22:00:00").eve, false);
+  assert.equal(at("2026-12-24T18:00:00").eve, true);
+  // The night of the 25th runs until 06:00 on the 26th.
+  assert.equal(at("2026-12-26T03:00:00").eve, true);
+  assert.equal(at("2026-12-26T20:00:00").eve, false);
+});
+
+test("New Year's Eve: a few rockets from 18:00, the show at midnight, faded out by 01:00", () => {
+  assert.equal(at("2026-12-31T17:00:00").nye, 0);
+  assert.equal(at("2026-12-31T19:00:00").nye, 0.06);
+  assert.equal(at("2026-12-31T23:59:50").nye, 1);
+  assert.equal(at("2027-01-01T00:10:00").nye, 1);
+  assert.equal(at("2027-01-01T00:20:00").nye, 0.45);
+  assert.equal(at("2027-01-01T00:40:00").nye, 0.08);
+  assert.equal(at("2027-01-01T01:10:00").nye, 0);
+  assert.equal(at("2026-06-30T23:59:59").nye, 0);
+});
+
+test("Halloween runs from 25 October through the night of the 31st", () => {
+  assert.equal(at("2026-10-24T22:00:00").halloween, false);
+  assert.equal(at("2026-10-25T12:00:00").halloween, true);
+  assert.equal(at("2026-10-31T23:00:00").halloween, true);
+  assert.equal(at("2026-11-01T02:00:00").halloween, true);
+  assert.equal(at("2026-11-01T12:00:00").halloween, false);
+});
+
+test("meteor nights: six times as many on the peak night, three times around it", () => {
+  assert.equal(at("2026-08-12T23:00:00").meteors.name, "Perseids");
+  assert.equal(at("2026-08-12T23:00:00").meteors.boost, 6);
+  // 02:00 on the 13th is still the night of the 12th.
+  assert.equal(at("2026-08-13T02:00:00").meteors.boost, 6);
+  assert.equal(at("2026-08-10T23:00:00").meteors.boost, 3);
+  assert.equal(at("2026-08-15T23:00:00").meteors, null);
+  assert.equal(at("2026-12-14T22:00:00").meteors.name, "Geminids");
+  assert.equal(at("2026-01-03T22:00:00").meteors.name, "Quadrantids");
+  assert.equal(at("2026-07-01T22:00:00").meteors, null);
+});
+
+test("the date is read in Home Assistant's time zone", () => {
+  const instant = new Date("2026-12-31T23:30:00Z");
+  assert.equal(seasonAt(instant, "auto", "UTC").nye, 0.06);
+  // Berlin is already in the new year, at 00:30.
+  assert.equal(seasonAt(instant, "auto", "Europe/Berlin").nye, 0.08);
+  assert.equal(seasonAt(instant, "auto", "America/New_York").nye, 0.06);
+  // Tokyo: 08:30 on 1 January, the show is long over.
+  assert.equal(seasonAt(instant, "auto", "Asia/Tokyo").nye, 0);
+  assert.deepEqual(datePartsAt(instant, "Europe/Berlin"), { m: 1, d: 1, hour: 0.5 });
+  // A time zone the browser does not know falls back to the local clock.
+  assert.equal(typeof datePartsAt(instant, "Not/AZone").m, "number");
+  // The server's zone only when the user picked it in the profile.
+  assert.equal(timeZoneOf({ locale: { time_zone: "server" }, config: { time_zone: "Europe/Berlin" } }), "Europe/Berlin");
+  assert.equal(timeZoneOf({ locale: { time_zone: "local" }, config: { time_zone: "Europe/Berlin" } }), undefined);
+});
+
+test("off shows nothing; one season can be shown whatever the date", () => {
+  const july = new Date("2026-07-01T22:00:00Z");
+  assert.deepEqual(seasonAt(july, "off", "UTC"), { christmas: false, eve: false, nye: 0, halloween: false, meteors: null });
+  assert.equal(seasonAt(july, "christmas", "UTC").christmas, true);
+  assert.equal(seasonAt(july, "christmas", "UTC").eve, true);
+  assert.equal(seasonAt(july, "new_year", "UTC").nye, 1);
+  assert.equal(seasonAt(july, "halloween", "UTC").halloween, true);
+  assert.equal(seasonAt(july, "meteors", "UTC").meteors.boost, 6);
+});
+
+test("seasonal options: off by default, wrong values fall back, every part on unless switched off", () => {
+  assert.equal(CONFIG_DEFAULTS.seasonal, "off");
+  assert.equal(seasonsConfig({}).mode, "off");
+  assert.equal(seasonsConfig({ seasonal: " Auto " }).mode, "auto");
+  assert.equal(seasonsConfig({ seasonal: "easter" }).mode, "off");
+  assert.equal(seasonsConfig(migrateConfig({ seasonal: true })).mode, "off");
+  assert.equal(seasonsConfig({ seasonal_lights_style: "multi" }).lightsStyle, "multi");
+  assert.equal(seasonsConfig({ seasonal_lights_style: "neon" }).lightsStyle, "warm");
+  const parts = seasonsConfig({ seasonal: "auto", seasonal_star: false, seasonal_fireworks: "off" }).parts;
+  assert.deepEqual(parts, { lights: true, flyovers: true, star: false, fireworks: false, meteors: true });
+});
+
+// A canvas context that counts what is drawn.
+function recorder() {
+  const calls = {};
+  const ctx = new Proxy(
+    {},
+    {
+      get: (t, k) => {
+        if (k in t) return t[k];
+        if (k === "createRadialGradient" || k === "createLinearGradient") return () => ({ addColorStop() {} });
+        return (...args) => {
+          calls[k] = (calls[k] || 0) + 1;
+          return args;
+        };
+      },
+      set: (t, k, v) => {
+        t[k] = v;
+        return true;
+      },
+    },
+  );
+  return { ctx, calls };
+}
+
+function fakeCard(config, extra = {}) {
+  const card = {
+    _isTimeNight: true,
+    _isThemeDark: true,
+    _frameScale: 1,
+    _animationSpeed: 1,
+    _layerFadeProgress: { stars: 1 },
+    _renderState: { isBadWeatherForComets: false, isSevereWeather: false },
+    _getCelestialPosition: (w, h) => ({ x: w * 0.7, y: h * 0.3 }),
+    _celestialSize: 62,
+    ...extra,
+  };
+  applySeasons(card, config);
+  return card;
+}
+
+test("Christmas lights hang along the top edge; with the switch off nothing is drawn", () => {
+  const card = fakeCard({ seasonal: "christmas" });
+  const sky = recorder();
+  drawSeasonSky(card, sky.ctx, 400, 200);
+  const front = recorder();
+  drawSeasonFront(card, front.ctx, 400, 200);
+  assert.ok(card._seasonLights.bulbs.length > 10);
+  assert.ok(card._seasonLights.bulbs.every((b) => b.y < 20));
+  assert.ok(front.calls.drawImage > 10, "glow of the bulbs");
+  assert.ok(front.calls.ellipse > 10, "the bulbs");
+
+  const off = fakeCard({ seasonal: "christmas", seasonal_lights: false });
+  drawSeasonSky(off, recorder().ctx, 400, 200);
+  const none = recorder();
+  drawSeasonFront(off, none.ctx, 400, 200);
+  assert.deepEqual(none.calls, {});
+});
+
+test("Halloween hangs pumpkins instead of bulbs, whatever the light style", () => {
+  const card = fakeCard({ seasonal: "halloween", seasonal_lights_style: "multi" });
+  drawSeasonSky(card, recorder().ctx, 400, 200);
+  drawSeasonFront(card, recorder().ctx, 400, 200);
+  assert.equal(card._seasonLights.style, "pumpkin");
+  // The chosen style stays for Christmas.
+  assert.equal(card._seasonLightsStyle, "multi");
+});
+
+test("the sleigh flies at night across the moon and is gone by day", () => {
+  seedRandom(3);
+  const card = fakeCard({ seasonal: "christmas" });
+  card._forceSleigh = true;
+  drawSeasonSky(card, recorder().ctx, 400, 200);
+  assert.equal(card._sleigh.kind, "sleigh");
+  // The moon stands right of the middle: it comes in on the right, passes
+  // the moon first and then crosses the open sky to the left.
+  assert.equal(card._sleigh.dir, -1);
+  for (let i = 0; i < 20; i++) drawSeasonSky(card, recorder().ctx, 400, 200);
+  assert.ok(card._sleigh.x < 400 + 80);
+  card._isTimeNight = false;
+  drawSeasonSky(card, recorder().ctx, 400, 200);
+  assert.equal(card._sleigh, null);
+});
+
+test("the witch trails a green comet tail and has glowing eyes", () => {
+  const card = fakeCard({ seasonal: "halloween" });
+  card._forceSleigh = true;
+  for (let i = 0; i < 40; i++) drawSeasonSky(card, recorder().ctx, 400, 200);
+  assert.equal(card._sleigh.kind, "witch");
+  assert.ok(card._sleigh.puffs.length > 40, "puffs of the tail");
+  assert.ok(card._sleigh.dust.some((d) => d.green), "green sparks");
+  // No flyover with the switch off, and none in bad weather.
+  const off = fakeCard({ seasonal: "halloween", seasonal_flyovers: false });
+  off._forceSleigh = true;
+  drawSeasonSky(off, recorder().ctx, 400, 200);
+  assert.ok(!off._sleigh);
+  const stormy = fakeCard({ seasonal: "halloween" }, { _renderState: { isBadWeatherForComets: true } });
+  stormy._forceSleigh = true;
+  drawSeasonSky(stormy, recorder().ctx, 400, 200);
+  assert.ok(!stormy._sleigh);
+});
+
+test("the Christmas star shows at night only, and only with its switch on", () => {
+  const night = recorder();
+  drawSeasonSky(fakeCard({ seasonal: "christmas" }), night.ctx, 400, 200);
+  assert.ok(night.calls.arc >= 1);
+  const day = recorder();
+  drawSeasonSky(fakeCard({ seasonal: "christmas" }, { _isTimeNight: false }), day.ctx, 400, 200);
+  assert.equal(day.calls.arc, undefined);
+  const off = recorder();
+  drawSeasonSky(fakeCard({ seasonal: "christmas", seasonal_star: false }), off.ctx, 400, 200);
+  assert.equal(off.calls.arc, undefined);
+});
+
+test("fireworks: rockets climb, burst into sparks and the sky empties again", () => {
+  seedRandom(5);
+  const card = fakeCard({ seasonal: "new_year" });
+  let sparks = 0;
+  for (let i = 0; i < 200; i++) {
+    drawSeasonSky(card, recorder().ctx, 400, 200);
+    sparks = Math.max(sparks, card._fw.sparks.length);
+  }
+  assert.ok(sparks > 50, "bursts happened");
+  assert.ok(card._fw.sparks.length <= 650 + 120, "spark cap");
+  // By day the show stops launching; what is in the air burns out.
+  card._isTimeNight = false;
+  for (let i = 0; i < 400; i++) drawFireworks(card, recorder().ctx, 400, 200, 1);
+  assert.equal(card._fw.rockets.length + card._fw.sparks.length, 0);
+});
+
+test("the fireworks button queues a few rockets without timers", () => {
+  const card = fakeCard({ seasonal: "christmas" });
+  card._forceFirework = true;
+  const realNow = performance.now;
+  let now = 1000;
+  performance.now = () => now;
+  try {
+    drawFireworks(card, recorder().ctx, 400, 200, 0);
+    const queued = card._fw.queue.length;
+    assert.ok(queued >= 1 && queued <= 3);
+    now += 2000;
+    for (let i = 0; i < 4; i++) drawFireworks(card, recorder().ctx, 400, 200, 0);
+    assert.equal(card._fw.queue.length, 0);
+  } finally {
+    performance.now = realNow;
+  }
+});
+
+test("meteor nights raise the rate and send every meteor away from the radiant", () => {
+  const card = fakeCard({ seasonal: "meteors" });
+  drawSeasonSky(card, recorder().ctx, 400, 200);
+  assert.equal(card._meteorBoost, 6);
+  assert.equal(card._meteorRadiant.name, "Geminids");
+  // A shooting star of this night flies straight away from the radiant.
+  Object.assign(card, {
+    _shootingStars: [],
+    _forceShootingStar: true,
+    _cachedDimensions: { dpr: 1 },
+    _perfEffects: 2,
+  });
+  drawShootingStars(card, recorder().ctx, 400, 200, { MAX_SHOOTING_STARS: 2 }, 10);
+  const m = card._shootingStars[0];
+  assert.ok(m._shower);
+  const rx = 400 * card._meteorRadiant.rx,
+    ry = 200 * card._meteorRadiant.ry;
+  const out = (m.x - rx) * m.vx + (m.y - ry) * m.vy;
+  assert.ok(out > 0, "moves away from the radiant");
+  // With the switch off the night is an ordinary one.
+  const off = fakeCard({ seasonal: "meteors", seasonal_meteors: false });
+  drawSeasonSky(off, recorder().ctx, 400, 200);
+  assert.equal(off._meteorBoost, 1);
+  assert.equal(off._meteorRadiant, null);
+});
+
+test("the card: seasons off draw nothing, switching them on and off again clears them", () => {
+  const card = mountCard({ seasonal: "christmas" }, makeHass({ sun: "below_horizon", dark: true }));
+  runFrames(5);
+  assert.equal(card._seasonal, "christmas");
+  assert.ok(card._season && card._season.christmas);
+  assert.ok(card._seasonLights);
+  card._forceSleigh = true;
+  runFrames(3);
+  assert.ok(card._sleigh);
+  card.setConfig({ weather_entity: "weather.home", sun_entity: "sun.sun" });
+  runFrames(3);
+  assert.equal(card._seasonal, "off");
+  assert.equal(card._sleigh, null);
+  assert.equal(card._seasonLights, null);
+  assert.equal(card._meteorBoost, 1);
+  card.remove();
+});

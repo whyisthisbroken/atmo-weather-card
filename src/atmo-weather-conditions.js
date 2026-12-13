@@ -102,7 +102,9 @@ export function clockAt(date, timeZone) {
   }
 }
 
-function timeZoneOf(hass) {
+// The time zone HA shows times in: the server's when the user picked it,
+// else undefined for the browser's own.
+export function timeZoneOf(hass) {
   const locale = hass.locale || {};
   if (locale.time_zone === "server" && hass.config && hass.config.time_zone)
     return hass.config.time_zone;

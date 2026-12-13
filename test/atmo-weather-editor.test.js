@@ -169,6 +169,24 @@ test("editor drops empty values and keeps custom_cards last", () => {
   assert.equal(Object.keys(output).at(-1), "custom_cards");
 });
 
+test("season settings are dropped while the seasons are off, defaults always", () => {
+  const keys = {
+    seasonal_lights_style: "multi",
+    seasonal_lights: false,
+    seasonal_flyovers: false,
+    seasonal_star: false,
+    seasonal_fireworks: false,
+    seasonal_meteors: false,
+  };
+  assert.deepEqual(createEditor()._cleanConfig({ ...keys }), {});
+  assert.deepEqual(createEditor()._cleanConfig({ ...keys, seasonal: "off" }), {});
+  assert.deepEqual(createEditor()._cleanConfig({ ...keys, seasonal: "auto" }), { seasonal: "auto", ...keys });
+  assert.deepEqual(
+    createEditor()._cleanConfig({ seasonal: "auto", seasonal_lights_style: "warm", seasonal_lights: true, seasonal_star: true }),
+    { seasonal: "auto" },
+  );
+});
+
 test("compass settings are dropped while the compass is off", () => {
   const keys = {
     wind_compass_position: "top-left",

@@ -47,6 +47,7 @@ import {
   readNumber,
 } from "./atmo-weather-config.js";
 import { checkConditions, conditionNeeds } from "./atmo-weather-conditions.js";
+import { applySeasons } from "./atmo-weather-seasons.js";
 import { FOLDER_BASE, folderImageCandidates } from "./atmo-weather-folder.js";
 import {
   FrostLayer,
@@ -755,6 +756,8 @@ class AtmosphericWeatherCard extends HTMLElement {
       shootingStarRate: readNumber(config.shooting_star_rate, 1, 0.25, 3),
       cometRate: readNumber(config.comet_rate, 1, 0.25, 3),
     };
+    // Seasons: lights, sleigh or witch, star, fireworks, meteor nights.
+    applySeasons(this, config);
     this._precip = {
       rainDensity: readNumber(config.rain_density, 1, 0.25, MAX_DENSITY),
       snowDensity: readNumber(config.snow_density, 1, 0.25, MAX_DENSITY),

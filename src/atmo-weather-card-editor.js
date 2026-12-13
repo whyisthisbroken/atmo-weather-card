@@ -121,6 +121,10 @@ const SECTION_HELP = {
     "Under Performance you set whether birds and planes may fly at all; here how often and how fast.",
     "effects.html#birds--planes",
   ],
+  seasons: [
+    "Off unless you switch it on. Automatic follows the date in your Home Assistant time zone: fairy lights and the sleigh from 1 December to 6 January, the star on 24 and 25 December, fireworks on New Year's Eve, pumpkins and a witch from 25 to 31 October, and many more shooting stars on the nights of the big meteor showers.",
+    "effects.html#seasons",
+  ],
   image_time: [
     "The night image comes with the sun, like the moon, or with the dark theme. The fade sets how many seconds one image takes to blend into the next; 0 switches at once.",
     [
@@ -335,6 +339,13 @@ const LABELS = Object.freeze({
   wind_compass_degrees: "Show degrees",
   wind_compass_speed: "Show wind speed",
   wind_compass_background: "Frosted background",
+  seasonal: "Seasonal effects",
+  seasonal_lights_style: "Fairy lights",
+  seasonal_lights: "Fairy lights and pumpkins",
+  seasonal_flyovers: "Sleigh and witch",
+  seasonal_star: "Christmas star",
+  seasonal_fireworks: "New Year's fireworks",
+  seasonal_meteors: "Meteor nights",
 });
 const HELPERS = Object.freeze({
   weather_entity: "",
@@ -422,6 +433,15 @@ const HELPERS = Object.freeze({
     "Shows where the wind comes from, read from wind_bearing of the weather entity. The arrow points where it blows to.",
   wind_compass_position: "Automatic puts each style in its usual corner and moves it to a free place. With no free place, as in the Panel layout, the compass stays hidden: pick a position to show it anyway.",
   wind_compass_background: "A frosted box behind the compass, readable on any sky.",
+  seasonal:
+    "Automatic follows the date. The other choices show one season whatever the date, to try it out.",
+  seasonal_lights: "Along the top edge: lights at Christmas, pumpkin lanterns at Halloween. Dimmer by day.",
+  seasonal_flyovers:
+    "Now and then on a clear night, across the moon: the sleigh at Christmas, a witch with a green tail at Halloween.",
+  seasonal_star: "On the nights of 24 and 25 December, opposite the moon.",
+  seasonal_fireworks: "A few rockets on the evening of 31 December, the show at midnight.",
+  seasonal_meteors:
+    "Many more shooting stars on the nights of the Quadrantids, Lyrids, Eta Aquariids, Perseids, Orionids, Leonids and Geminids, all from one point in the sky.",
 });
 const CHIP_LABELS = Object.freeze({
   entity: "Entity",
@@ -582,6 +602,13 @@ const KEY_ORDER = Object.freeze([
   "effect_snow_edge",
   "effect_spill",
   "effect_text_scrim",
+  "seasonal",
+  "seasonal_lights_style",
+  "seasonal_lights",
+  "seasonal_flyovers",
+  "seasonal_star",
+  "seasonal_fireworks",
+  "seasonal_meteors",
   "forecast_curve",
   "forecast_curve_height",
   "chip_area_2",
@@ -669,6 +696,11 @@ const TOP_LEVEL_BOOLEAN_FIELDS = Object.freeze([
   "effect_snow_edge",
   "effect_spill",
   "effect_text_scrim",
+  "seasonal_lights",
+  "seasonal_flyovers",
+  "seasonal_star",
+  "seasonal_fireworks",
+  "seasonal_meteors",
 ]);
 const CHIP_NUMBER_FIELDS = Object.freeze([
   "forecast_offset",
@@ -712,6 +744,18 @@ const OPT = Object.freeze({
     },
     { value: "force_light", short: "Light", label: "Force light mode" },
     { value: "force_dark", short: "Dark", label: "Force dark mode" },
+  ],
+  seasonal: [
+    { value: "off", label: "Off" },
+    { value: "auto", label: "Automatic by date" },
+    { value: "christmas", label: "Always Christmas" },
+    { value: "new_year", label: "Always New Year's Eve" },
+    { value: "halloween", label: "Always Halloween" },
+    { value: "meteors", label: "Always a meteor night" },
+  ],
+  seasonal_lights_style: [
+    { value: "warm", label: "Warm white" },
+    { value: "multi", label: "Colourful" },
   ],
   wind_compass: [
     { value: "off", label: "Off" },
@@ -3417,6 +3461,16 @@ class AtmosphericWeatherCardEditor extends LitElement {
     if (!c.wind_compass || c.wind_compass === "off" || c.wind_compass === "pill")
       out.add("wind_compass_background");
     if (c.wind_style !== "leaves") out.add("leaf_density");
+    if (!c.seasonal || c.seasonal === "off")
+      for (const k of [
+        "seasonal_lights_style",
+        "seasonal_lights",
+        "seasonal_flyovers",
+        "seasonal_star",
+        "seasonal_fireworks",
+        "seasonal_meteors",
+      ])
+        out.add(k);
     if (!c.card_layout || !Array.isArray(c.chips) || c.chips.length === 0) out.add("layout_chips");
     return out;
   }
@@ -7498,12 +7552,13 @@ class AtmosphericWeatherCardEditor extends LitElement {
   }
   _renderOwnSensors() {
     const fields = ["precipitation_entity", ...Object.keys(OWN_SENSOR_FILTERS)];
-    const open = fields.some((f) => this._config && this._config[f]);
     const picker = (name, include) => ({
       name,
       selector: { entity: { domain: "sensor", include_entities: include } },
     });
-    return html`<details class="disclosure own-sensors" ?open=${open}>
+    // Closed when the editor opens, also with sensors set: most visits are a
+    // quick change elsewhere. Once opened it stays open while you edit.
+    return html`<details class="disclosure own-sensors">
       <summary>
         <ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>
         <ha-icon icon="mdi:weather-cloudy-arrow-right"></ha-icon>
@@ -7988,6 +8043,43 @@ class AtmosphericWeatherCardEditor extends LitElement {
               : ""}
           </div>`,
       )}
+      ${this._section(
+        "seasons",
+        "mdi:pine-tree",
+        "Seasons",
+        "Christmas, New Year's Eve, Halloween and meteor nights",
+        html`${this._renderForm([
+            {
+              name: "seasonal",
+              selector: { select: { mode: "dropdown", options: tOpts(OPT.seasonal) } },
+            },
+          ])}
+          ${c.seasonal && c.seasonal !== "off"
+            ? html`${this._renderForm([
+                  {
+                    name: "seasonal_lights_style",
+                    selector: {
+                      select: { mode: "dropdown", options: tOpts(OPT.seasonal_lights_style) },
+                    },
+                  },
+                ])}
+                <div class="toggle-group">
+                  ${[
+                    "seasonal_lights",
+                    "seasonal_flyovers",
+                    "seasonal_star",
+                    "seasonal_fireworks",
+                    "seasonal_meteors",
+                  ].map((k) => this._renderSwitch(k, true))}
+                </div>
+                ${c.seasonal_meteors !== false &&
+                (c.effect_shooting_stars === false || effectsOff)
+                  ? html`<div class="info">
+                      ${t("Meteor nights need the shooting stars under Night sky, a dark theme and Effect Quality 1 or higher.")}
+                    </div>`
+                  : ""}`
+            : ""}`,
+      )}
 `;
   }
   _renderImagePanel() {
@@ -8229,7 +8321,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
         "sky",
         "mdi:weather-partly-cloudy",
         "Sky & weather",
-        "Sun and moon, light, wind, rain and snow, night sky, birds",
+        "Sun and moon, light, wind, rain and snow, night sky, birds, seasons",
         this._renderSkyPanel(),
       )}
       ${this._panel(

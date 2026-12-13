@@ -1,4 +1,5 @@
 import { drawLeaves } from "./atmo-weather-precip.js";
+import { drawSeasonSky, drawSeasonFront } from "./atmo-weather-seasons.js";
 export { drawRain, drawSnow } from "./atmo-weather-precip.js";
 import {
   drawGoldenLight,
@@ -1152,6 +1153,8 @@ export function renderAnimationFrame(
   )
     card._drawShootingStars(bg, w, h);
   if (fx >= 1 && card._isThemeDark) card._drawComets(bg, w, h);
+  // Seasons behind the clouds: the star, the sleigh or witch, fireworks.
+  drawSeasonSky(card, bg, w, h);
 
   const glowActive = rs.glow;
   if (glowActive && glowActive.drawPhase === "mid-pre")
@@ -1202,6 +1205,8 @@ export function renderAnimationFrame(
   card._drawRain(fg, w, h, effectiveWind);
   card._drawHail(fg, w, h, effectiveWind);
   card._drawSnow(fg, w, h, effectiveWind);
+  // Fairy lights or pumpkins along the top edge, in front of the weather.
+  drawSeasonFront(card, fg, w, h);
 }
 
 export function drawCelestialClouds(card, ctx, w, h, effectiveWind) {
@@ -1364,10 +1369,12 @@ export function drawShootingStars(
   const isUltra = card._perfEffects >= 2;
   const trailCap = trailPoints(card, trailCapShootingStar);
   const frameScale = card._frameScale || 1;
+  // Meteor night (seasonal): more of them, a few more at once.
+  const boost = card._meteorBoost || 1;
   if (
     !badWeather &&
-    (card._forceShootingStar || Math.random() < 0.003003 * shootingStarRate(card) * frameScale) &&
-    card._shootingStars.length < limits.MAX_SHOOTING_STARS
+    (card._forceShootingStar || Math.random() < 0.003003 * shootingStarRate(card) * boost * frameScale) &&
+    card._shootingStars.length < limits.MAX_SHOOTING_STARS + (boost > 1 ? 3 : 0)
   ) {
     card._forceShootingStar = false;
     let spawnX;
@@ -1413,13 +1420,29 @@ export function drawShootingStars(
       tailLen: 0,
       _trailCap: trailCap,
     });
+    // On a meteor night every meteor flies straight away from the radiant.
+    const rad = card._meteorRadiant;
+    if (rad) {
+      const m = card._shootingStars[card._shootingStars.length - 1];
+      const rx = w * rad.rx,
+        ry = h * rad.ry;
+      m.x = rx + (Math.random() - 0.5) * w * 1.1;
+      m.y = Math.max(0, ry + h * (0.45 + Math.random() * 0.5));
+      const dx = m.x - rx,
+        dy = m.y - ry,
+        len = Math.hypot(dx, dy) || 1;
+      const sp = 6 + Math.random() * 4;
+      m.vx = (dx / len) * sp;
+      m.vy = (dy / len) * sp;
+      m._shower = true;
+    }
   }
   ctx.lineCap = "round";
   for (let i = card._shootingStars.length - 1; i >= 0; i--) {
     const s = card._shootingStars[i];
     const animSpeed = card._animationSpeed * frameScale;
     s.x += s.vx * animSpeed;
-    s.vy += 0.045 * animSpeed;
+    if (!s._shower) s.vy += 0.045 * animSpeed;
     s.y += s.vy * animSpeed;
     s.life -= s.decay * animSpeed;
     const sCap = s._trailCap || trailCapShootingStar;

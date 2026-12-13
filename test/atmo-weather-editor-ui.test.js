@@ -310,7 +310,7 @@ test("your own sensors: each picker lists only fitting sensors", async () => {
   });
   const { editor } = await mountEditor({ weather_entity: "weather.home" }, hass);
   const group = editor.shadowRoot.querySelector("details.own-sensors");
-  // Closed until a sensor of your own is set.
+  // Closed when the editor opens.
   assert.equal(group.open, false);
   const form = group.querySelector("ha-form");
   // Only the sensors of this test; the test Home Assistant brings a few more.
@@ -323,10 +323,16 @@ test("your own sensors: each picker lists only fitting sensors", async () => {
   assert.deepEqual(list("humidity_entity"), ["sensor.station_humidity"]);
   assert.deepEqual(list("cloud_coverage_entity"), ["sensor.clouds"]);
   assert.deepEqual(list("visibility_entity"), ["sensor.visibility"]);
+  // Closed too with sensors set, so a quick change elsewhere is not in the way.
   const set = await mountEditor({ weather_entity: "weather.home", wind_speed_entity: "sensor.station_wind" }, hass);
-  assert.equal(set.editor.shadowRoot.querySelector("details.own-sensors").open, true);
-  // A rain sensor from before keeps the group open too, so it stays in sight.
+  assert.equal(set.editor.shadowRoot.querySelector("details.own-sensors").open, false);
   const rain = await mountEditor({ weather_entity: "weather.home", precipitation_entity: "sensor.rain_rate" }, hass);
+  const rainGroup = rain.editor.shadowRoot.querySelector("details.own-sensors");
+  assert.equal(rainGroup.open, false);
+  // Opened by hand, it stays open when the config changes.
+  rainGroup.open = true;
+  rain.editor.setConfig({ weather_entity: "weather.home", precipitation_entity: "sensor.rain_rate", rain_density: 2 });
+  await rain.editor.updateComplete;
   assert.equal(rain.editor.shadowRoot.querySelector("details.own-sensors").open, true);
 });
 
@@ -796,7 +802,7 @@ test("only one section is open at a time, and it stays open on re-render", async
   await settle(editor);
   const section = (id) => editor.shadowRoot.querySelector(`details.section[data-section="${id}"]`);
   const ids = [...editor.shadowRoot.querySelectorAll('ha-expansion-panel[data-panel="sky"] details.section')].map((d) => d.dataset.section);
-  assert.deepEqual(ids, ["sun_moon", "light", "wind", "precip", "night", "fauna"]);
+  assert.deepEqual(ids, ["sun_moon", "light", "wind", "precip", "night", "fauna", "seasons"]);
   assert.ok(ids.every((id) => !section(id).open));
 
   section("wind").open = true;

@@ -288,6 +288,52 @@
         <div class="message" id="fauna-message"></div>
         </div>
       </details>
+      <details class="group" data-group="seasons">
+        <summary><span class="g-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10,21V18H3L8,13H5L10,8H7L12,3L17,8H14L19,13H16L21,18H14V21H10Z"/></svg></span><span class="g-title">Seasons</span><span class="g-sum" id="sum-seasons"></span></summary>
+        <div class="g-body">
+        <p class="desc">Off unless you switch it on. Automatic follows the date: fairy lights and the sleigh from 1 December to 6 January, the star on 24 and 25 December, fireworks on New Year's Eve, pumpkins and a witch from 25 to 31 October, and many more shooting stars on the nights of the big meteor showers. The other buttons show one season whatever the date.</p>
+        <div class="label">seasonal</div>
+        <div class="buttons" id="season">
+          <button data-v="off">Off</button>
+          <button data-v="auto">Automatic</button>
+          <button data-v="christmas">Christmas</button>
+          <button data-v="new_year">New Year</button>
+          <button data-v="halloween">Halloween</button>
+          <button data-v="meteors">Meteor night</button>
+        </div>
+        <div class="label">Date of the demo clock</div>
+        <div class="buttons" id="season-date">
+          <button data-v="today">Today</button>
+          <button data-v="12-24">24 Dec</button>
+          <button data-v="12-31">31 Dec</button>
+          <button data-v="10-31">31 Oct</button>
+          <button data-v="08-12">12 Aug</button>
+          <button data-v="12-14">14 Dec</button>
+          <button data-v="07-01">1 Jul</button>
+        </div>
+        <div class="label">seasonal_lights_style</div>
+        <div class="buttons" id="lights-style">
+          <button data-v="warm">Warm white</button>
+          <button data-v="multi">Colourful</button>
+        </div>
+        <div class="label">Parts</div>
+        <div class="buttons" id="season-parts">
+          <button data-v="lights">Lights</button>
+          <button data-v="flyovers">Sleigh / witch</button>
+          <button data-v="star">Star</button>
+          <button data-v="fireworks">Fireworks</button>
+          <button data-v="meteors">Meteor nights</button>
+        </div>
+        <p class="desc">Each part has its own switch: seasonal_lights, seasonal_flyovers, seasonal_star, seasonal_fireworks, seasonal_meteors. Tap to switch one off or on.</p>
+        <div class="label">Try it</div>
+        <div class="buttons">
+          <button id="spawn-sleigh">Sleigh / witch</button>
+          <button id="spawn-fw">Fireworks</button>
+          <button id="go-midnight">Go to 23:59 on 31 Dec</button>
+        </div>
+        <div class="message" id="season-msg"></div>
+        </div>
+      </details>
       <details class="group" data-group="data">
         <summary><span class="g-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16,11.78L20.24,4.45L21.97,5.45L16.74,14.5L10.23,10.75L5.46,19H22V21H2V3H4V17.54L9.5,8L16,11.78Z"/></svg></span><span class="g-title">Measured data</span><span class="g-sum" id="sum-data"></span></summary>
         <div class="g-body">
@@ -328,8 +374,9 @@
   // the next hours, time conditions and date formats match the slider. The clock
   // stands still, so the card shows exactly the time the slider shows.
   const RealDate = Date;
-  const today = new RealDate();
+  let today = new RealDate();
   today.setHours(0, 0, 0, 0);
+  const realToday = new RealDate(today);
   let demoNow = RealDate.now();
   globalThis.Date = class extends RealDate {
     constructor(...args) { if (args.length) super(...args); else super(demoNow); }
@@ -352,7 +399,8 @@
     dew_point: { name: 'Dew point', unit: '°C', min: -20, max: 30, step: 0.5, v: 11.5, hint: 'Close to the temperature, ground mist forms at night and in the morning.' },
   };
   const START = {
-    condition: 'partlycloudy', minutes: 720, height: 200, perf: 'ultra',
+    condition: 'partlycloudy', minutes: 720, season: 'off', seasonDate: 'today', lightsStyle: 'warm',
+    parts: { lights: true, flyovers: true, star: true, fireworks: true, meteors: true }, height: 200, perf: 'ultra',
     windStyle: 'lines', windSpeed: 30, windFrom: 270,
     compass: 'off', compassPos: 'auto', windChip: 'off', windChipIcon: 'arrow', windChipSpeed: true, compassCardinal: true, compassDegrees: false, compassSpeed: false, compassBackground: false,
     fx: { effect_blue_hour: true, effect_golden_hour: true, effect_sun_rays: true, effect_haze: true, effect_ground_mist: true, effect_frost: true, effect_cloud_coverage: true, effect_shooting_stars: true, effect_comets: true },
@@ -427,6 +475,11 @@
       rain_density: state.rainDensity, snow_density: state.snowDensity, leaf_density: state.leafDensity,
       effect_rain_splash: state.rainSplash, effect_snow_edge: state.snowEdge,
       effect_spill: state.spill, effect_text_scrim: state.scrim,
+      ...(state.season === 'off' ? {} : {
+        seasonal: state.season,
+        ...(state.lightsStyle === 'warm' ? {} : { seasonal_lights_style: state.lightsStyle }),
+        ...Object.fromEntries(Object.entries(state.parts).filter(([, v]) => !v).map(([k]) => ['seasonal_' + k, false])),
+      }),
       chips: [{
         position: 'custom', position_anchor: 'center', position_x: '16px', position_y: '16px',
         text_size: state.height < 180 ? '34px' : '48px', padding: '0px 4px', hide_icon: true, fancy_unit: true,
@@ -780,6 +833,8 @@
     const fxOn = Object.values(state.fx).filter(Boolean).length;
     set('sky', `${fxOn} of ${Object.keys(state.fx).length} effects on`);
     set('fauna', [state.birds ? 'Birds ' + state.birdDensity + '×' : 'No birds', state.planes ? 'planes ' + state.planeDensity + '×' : 'no planes'].join(' · '));
+    const SEASON_NAMES = { off: 'Off', auto: 'Automatic', christmas: 'Christmas', new_year: 'New Year', halloween: 'Halloween', meteors: 'Meteor night' };
+    set('seasons', [SEASON_NAMES[state.season], state.season !== 'off' && state.seasonDate !== 'today' ? 'date ' + state.seasonDate.split('-').reverse().join('.') : ''].filter(Boolean).join(' · '));
     const on = Object.keys(DATA).filter((k) => state.on[k]).map((k) => DATA[k].name.toLowerCase());
     set('data', on.length ? cap(on.join(', ')) : 'Off');
   }
@@ -810,6 +865,58 @@
     update();
     refreshers.forEach((r) => r());
   });
+
+
+  // Seasons.
+  {
+    const msg = document.getElementById('season-msg');
+    const mark = (id, v) => document.querySelectorAll('#' + id + ' button').forEach((b) => b.classList.toggle('active', b.dataset.v === v));
+    const stopRunningClock = () => { clearInterval(runningClock); runningClock = null; };
+    let runningClock = null;
+    const setDate = (v) => {
+      state.seasonDate = v;
+      const d = new RealDate(realToday);
+      if (v !== 'today') { const [m, dd] = v.split('-').map(Number); d.setMonth(m - 1, dd); }
+      today = d;
+      setClock(state.minutes);
+    };
+    const refresh = () => {
+      mark('season', state.season); mark('season-date', state.seasonDate); mark('lights-style', state.lightsStyle);
+      document.querySelectorAll('#season-parts button').forEach((b) => b.classList.toggle('active', state.parts[b.dataset.v]));
+      summarize();
+    };
+    const apply = () => { reconfigure(); update(); refresh(); };
+    const nightOnly = (text) => { msg.textContent = isNight() ? (state.season === 'off' ? 'Switch the seasons on first.' : '') : text; };
+    document.querySelectorAll('#season button').forEach((b) => b.addEventListener('click', () => { state.season = b.dataset.v; msg.textContent = ''; apply(); }));
+    document.querySelectorAll('#season-date button').forEach((b) => b.addEventListener('click', () => { stopRunningClock(); setDate(b.dataset.v); apply(); }));
+    document.querySelectorAll('#lights-style button').forEach((b) => b.addEventListener('click', () => { state.lightsStyle = b.dataset.v; apply(); }));
+    document.querySelectorAll('#season-parts button').forEach((b) => b.addEventListener('click', () => { state.parts[b.dataset.v] = !state.parts[b.dataset.v]; apply(); }));
+    document.getElementById('spawn-sleigh').addEventListener('click', () => {
+      nightOnly('The sleigh and the witch fly at night, in front of the moon. Set the time of day to night first.');
+      card._sleigh = null; card._forceSleigh = true;
+    });
+    document.getElementById('spawn-fw').addEventListener('click', () => {
+      nightOnly('Fireworks only at night. Set the time of day to night first.');
+      card._forceFirework = true;
+    });
+    document.getElementById('go-midnight').addEventListener('click', () => {
+      stopRunningClock();
+      setDate('12-31');
+      // Automatic, so the date brings the fireworks.
+      state.season = 'auto';
+      state.minutes = 1435; apply();
+      // Let the demo clock run from 23:59, so midnight comes.
+      const t0 = RealDate.now(), base = today.getTime() + 1439 * 60e3;
+      demoNow = base;
+      runningClock = setInterval(() => {
+        // Moving the time of day yourself stops it.
+        if (state.minutes !== 1435) return stopRunningClock();
+        demoNow = base + (RealDate.now() - t0);
+      }, 250);
+      msg.textContent = 'The clock runs from 23:59: midnight is a minute away.';
+    });
+    refresh();
+  }
 
   // What the card is showing right now, in plain words.
   const statusBox = document.getElementById('status');
