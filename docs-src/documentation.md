@@ -17,6 +17,8 @@ These entities connect the card to Home Assistant. Only `weather_entity` is requ
 
 A new card added from the card picker starts with `card_layout: standard`: a big temperature, the condition and a quiet row of readings. In Home Assistant's **By entity** tab, a weather entity also suggests the card in its three layouts, see [Card layouts](#card-layouts).
 
+You can try the visual editor without installing anything: the [editor demo](https://whyisthisbroken.github.io/atmo-weather-card/editor.html) runs it in your browser with made-up weather and gives you the YAML.
+
 Have a weather station? Wind, temperature, humidity, dew point, cloud cover and visibility can come from your own sensors instead of the weather entity, see [Your own sensors](#your-own-sensors).
 
 ## Examples

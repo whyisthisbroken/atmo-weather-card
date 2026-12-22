@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cdefs%3E%3CradialGradient id=%27g%27 cx=%270.38%27 cy=%270.38%27%3E%3Cstop offset=%270%27 stop-color=%27%23fff1c7%27/%3E%3Cstop offset=%271%27 stop-color=%27%23f2b84b%27/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2713%27 fill=%27url(%23g)%27/%3E%3C/svg%3E">
+<title>Try the editor · Atmo Weather Card</title>
+<meta name="description" content="The visual editor of the Atmo Weather Card, running in your browser. Build your card with demo data and copy its YAML.">
+<script>try { const t = localStorage.getItem("atmo-theme"); if (t && t !== "auto") document.documentElement.dataset.theme = t; } catch {}
+  (function (h) { document.documentElement.dataset.logo = h >= 5.5 && h < 8 ? "dawn" : h >= 8 && h < 18 ? "day" : h >= 18 && h < 20.5 ? "dusk" : "night"; })(new Date().getHours() + new Date().getMinutes() / 60);</script>
+<link rel="stylesheet" href="site.css">
+<style>
+  /* The colors of Home Assistant's default theme, for the editor and the card. */
+  .ha { --primary-color: #03a9f4; --rgb-primary-color: 3, 169, 244; --text-primary-color: #fff; --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b;
+    --divider-color: rgba(225, 225, 225, 0.14); --card-background-color: #1c1c1c; --ha-card-background: #1c1c1c; --primary-background-color: #111; --secondary-background-color: #282828;
+    --error-color: #ef5350; --rgb-error-color: 239, 83, 80; --warning-color: #ffa600; --rgb-warning-color: 255, 166, 0; --success-color: #43a047; --code-background: #202020; }
+  :root[data-theme="light"] .ha { --primary-color: #0086ad; --rgb-primary-color: 0, 134, 173; --primary-text-color: #141414; --secondary-text-color: #5e5e5e;
+    --divider-color: rgba(0, 0, 0, 0.14); --card-background-color: #fff; --ha-card-background: #fff; --primary-background-color: #fafafa; --secondary-background-color: #f0f0f0;
+    --error-color: #c62828; --rgb-error-color: 198, 40, 40; --code-background: #f6f6f6; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme]) .ha { --primary-color: #0086ad; --rgb-primary-color: 0, 134, 173; --primary-text-color: #141414; --secondary-text-color: #5e5e5e;
+    --divider-color: rgba(0, 0, 0, 0.14); --card-background-color: #fff; --ha-card-background: #fff; --primary-background-color: #fafafa; --secondary-background-color: #f0f0f0;
+    --error-color: #c62828; --rgb-error-color: 198, 40, 40; --code-background: #f6f6f6; } }
+  [hidden] { display: none !important; }
+  .intro { padding: 48px 0 0; }
+  .intro .display { font-size: clamp(34px, 4.4vw, 56px); }
+  .intro .lede { max-width: 68ch; }
+  .wrap.wide { max-width: 1320px; }
+  .play { display: grid; grid-template-columns: minmax(400px, 540px) minmax(0, 1fr); gap: 24px; margin-top: 32px; padding-bottom: 96px; align-items: start; }
+  .editor { min-width: 0; border: 1px solid var(--divider-color); border-radius: 20px; background: var(--card-background-color); color: var(--primary-text-color); box-shadow: var(--shadow); }
+  .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--divider-color); }
+  .bar h2 { margin: 0; flex: 1; font-size: 17px; font-weight: 600; }
+  .seg { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; padding: 2px; }
+  .seg button { border: 0; background: none; color: var(--secondary-text-color); font: 600 12.5px var(--f-body); padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--secondary-background-color); color: var(--primary-text-color); }
+  .plain { border: 1px solid var(--divider-color); border-radius: 999px; background: none; color: inherit; font: 600 12.5px var(--f-body); padding: 7px 13px; cursor: pointer; }
+  .plain:hover { background: var(--secondary-background-color); }
+  #editor-slot { padding: 16px; min-height: 420px; font-size: 14px; line-height: 1.5; }
+  .loading { color: var(--secondary-text-color); }
+  .stage { position: sticky; top: calc(var(--top-h) + 12px); display: grid; gap: 14px; min-width: 0; }
+  .stage .window, .stage .pane { overflow: visible; }
+  #pane-card { min-height: 224px; }
+  #card-slot { margin: 0 auto; }
+  #card-slot atmo-weather-card { display: block; }
+  .stage .weather-icons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; gap: 2px; }
+  .stage .wx { min-width: 62px; padding: 7px 4px 6px; font-size: 11.5px; }
+  .stage .daystrip { margin: 0; max-width: none; }
+  .stage .strip-marks { height: 28px; }
+  .source { margin: -6px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .season { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
+  .season select { margin-left: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text); font: 600 12.5px var(--f-body); }
+  .door { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); cursor: pointer; }
+  .door input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+  .problem { margin: 0; padding: 14px 16px; border: 1px solid var(--error-color); border-radius: 12px; color: var(--primary-text-color); font-size: 14px; }
+  #toast { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom, 0px)); z-index: 50; transform: translate(-50%, 20px); width: max-content; max-width: calc(100vw - 32px); padding: 11px 18px; border-radius: 12px;
+    background: var(--text); color: var(--bg); font-size: 14px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.2s, transform 0.2s, visibility 0.2s; }
+  #toast.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+  @media (max-width: 1000px) {
+    .play { grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 20px; }
+    /* Card and weather stay on top, the editor scrolls below. */
+    .stage { order: -1; top: 0; z-index: 10; gap: 8px; margin: 0 -8px; padding: 8px 8px 10px; background: var(--bg); box-shadow: 0 10px 16px -12px rgba(0, 0, 0, 0.5); }
+    .stage .window { max-height: 52vh; max-height: 52svh; overflow: auto; }
+    .stage .pane { padding: 8px; }
+    #pane-card { min-height: 0; }
+    .stage .weather-icons { display: flex; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+    .stage .wx { flex: none; }
+    .stage .strip { height: 32px; }
+    .stage .strip-head, .stage .strip-marks, .door, .source { display: none; }
+    html { scroll-padding-top: 400px; }
+    #editor-slot { padding: 12px; }
+  }
+  @media (max-height: 560px) { .stage { position: static; } .stage .window { max-height: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in narrow">
+    <a class="brand" href="index.html"><span class="sun"></span>Atmo Weather Card</a>
+    <nav>
+      <a href="index.html#gallery">Examples</a>
+      <a href="index.html#install">Install</a>
+      <a href="docs/index.html">Docs</a>
+      <a href="demo.html">Demo</a>
+      <a class="here" href="editor.html">Editor</a>
+      <a href="https://github.com/whyisthisbroken/atmo-weather-card" class="hide-s">GitHub</a>
+      <span class="theme" role="group" aria-label="Color theme"><button type="button" data-t="auto">Auto</button><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button></span>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap wide">
+  <section class="intro">
+    <h1 class="display">Build your card, <em>right here.</em></h1>
+    <p class="lede">This is the editor you get in Home Assistant, running with demo data. Change anything, watch the card follow, then copy the YAML into your dashboard and swap in your own entities.</p>
+  </section>
+
+  <div class="play ha">
+    <section class="editor" aria-labelledby="editor-title">
+      <div class="bar">
+        <h2 id="editor-title">Editor</h2>
+        <span class="seg" id="language" role="group" aria-label="Language of the editor"><button type="button" data-v="en" lang="en">English</button><button type="button" data-v="de" lang="de">Deutsch</button></span>
+        <button type="button" class="plain" id="reset">Start over</button>
+      </div>
+      <div id="editor-slot"><p class="loading">Loading the editor…</p></div>
+    </section>
+
+    <section class="stage" aria-label="Preview">
+      <div class="window" id="preview">
+        <div class="window-bar">
+          <span role="tablist" aria-label="Preview"><button type="button" class="tab" role="tab" id="tab-card" aria-controls="pane-card" aria-selected="true" data-pane="card">Card</button><button type="button" class="tab" role="tab" id="tab-yaml" aria-controls="pane-yaml" aria-selected="false" tabindex="-1" data-pane="yaml">YAML</button></span>
+          <span class="file"></span><button type="button" class="copy" id="copy" hidden>Copy YAML</button>
+        </div>
+        <div class="pane" id="pane-card" role="tabpanel" aria-labelledby="tab-card"><p class="problem" id="problem" role="alert" hidden></p><div id="card-slot"></div></div>
+        <div class="pane" id="pane-yaml" role="tabpanel" aria-labelledby="tab-yaml" hidden><demo-yaml id="yaml" rows="15" label="YAML of the card"></demo-yaml></div>
+      </div>
+      <div class="season" id="season" role="group" aria-label="Seasons" hidden>
+        <label id="season-date-field" hidden>Date <select id="season-date"><option value="today">Today</option><option value="12-24">24 December</option><option value="12-31">31 December</option><option value="01-01">1 January, 00:05</option><option value="10-31">31 October</option><option value="08-12">12 August, Perseids</option><option value="07-01">1 July, no season</option></select></label>
+        <button type="button" class="plain" id="fly">Send the sleigh</button>
+        <button type="button" class="plain" id="rockets">Light fireworks</button>
+      </div>
+      <div class="weather-icons" id="conditions" role="group" aria-label="Weather"></div>
+      <p class="source">Made-up values: every weather brings its own temperature, wind, rain and clouds. No real weather is loaded.</p>
+      <div class="daystrip">
+        <div class="strip-head"><span>Drag the sun through the day</span><output id="strip-time"></output></div>
+        <div class="strip"><input type="range" id="strip-input" min="0" max="1435" step="5" value="720" aria-label="Time of day"><span class="handle" id="strip-handle"></span></div>
+        <div class="strip-marks" id="strip-marks"></div>
+      </div>
+      <label class="door"><input type="checkbox" id="door"> Front door open, to try conditions and pictures by state</label>
+    </section>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+
+<footer class="site">
+  <div class="wrap">
+    <span>Atmo Weather Card · MIT license</span>
+    <nav><a href="index.html">Home</a><a href="docs/index.html">Documentation</a><a href="demo.html">Live demo</a><a href="https://github.com/whyisthisbroken/atmo-weather-card/releases">Releases</a><a href="https://github.com/whyisthisbroken/atmo-weather-card/discussions">Discussions</a></nav>
+  </div>
+</footer>
+<script type="module" src="site.js"></script>
+<script type="module" src="editor-demo.js"></script>
+</body>
+</html>

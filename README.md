@@ -6,7 +6,7 @@
 
 An animated weather card for Home Assistant. It reads your weather entity and your sensors<br>and builds a live sky from them, by day and by night.
 
-<a href="https://whyisthisbroken.github.io/atmo-weather-card/"><img height="38" alt="Try it live in your browser" src="https://img.shields.io/badge/Try_it_live-in_your_browser-2ea44f?style=for-the-badge" /></a>&nbsp;<a href="https://whyisthisbroken.github.io/atmo-weather-card/demo.html"><img height="38" alt="Full demo" src="https://img.shields.io/badge/Full_demo-every_effect-1f6feb?style=for-the-badge" /></a>&nbsp;<a href="https://whyisthisbroken.github.io/atmo-weather-card/docs/"><img height="38" alt="Documentation" src="https://img.shields.io/badge/Documentation-every_option-6e40c9?style=for-the-badge" /></a>
+<a href="https://whyisthisbroken.github.io/atmo-weather-card/"><img height="38" alt="Try it live in your browser" src="https://img.shields.io/badge/Try_it_live-in_your_browser-2ea44f?style=for-the-badge" /></a>&nbsp;<a href="https://whyisthisbroken.github.io/atmo-weather-card/demo.html"><img height="38" alt="Full demo" src="https://img.shields.io/badge/Full_demo-every_effect-1f6feb?style=for-the-badge" /></a>&nbsp;<a href="https://whyisthisbroken.github.io/atmo-weather-card/editor.html"><img height="38" alt="Try the editor" src="https://img.shields.io/badge/Try_the_editor-build_your_card-d97706?style=for-the-badge" /></a>&nbsp;<a href="https://whyisthisbroken.github.io/atmo-weather-card/docs/"><img height="38" alt="Documentation" src="https://img.shields.io/badge/Documentation-every_option-6e40c9?style=for-the-badge" /></a>
 
 <img width="640" alt="The card from a sunny day through wind, rain, a storm and snow to a clear night" src="https://whyisthisbroken.github.io/atmo-weather-card/images/readme-preview.avif" />
 
@@ -80,7 +80,7 @@ moon_phase_entity: sensor.moon_phase
 card_layout: standard
 ```
 
-`card_layout` can also be `compact`, `wide`, `home` or `panel`. Everything else is set in the visual editor, or copy a finished card from the [examples](https://whyisthisbroken.github.io/atmo-weather-card/docs/examples.html).
+`card_layout` can also be `compact`, `wide`, `home` or `panel`. Everything else is set in the visual editor ([try it in your browser](https://whyisthisbroken.github.io/atmo-weather-card/editor.html)), or copy a finished card from the [examples](https://whyisthisbroken.github.io/atmo-weather-card/docs/examples.html).
 
 ## What it does
 

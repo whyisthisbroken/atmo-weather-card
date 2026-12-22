@@ -1,5 +1,6 @@
 // Builds the GitHub Pages site from docs-src/:
 // - docs/index.html, the landing page (docs-src/landing.html)
+// - docs/editor.html, the editor to try out (docs-src/editor/)
 // - docs/docs/<page>.html, one documentation page per level 2 heading of
 //   docs-src/documentation.md, plus docs/docs/index.html as an overview.
 // Every YAML example that configures the card gets a "Show live" button that
@@ -7,6 +8,7 @@
 // or an example that is no valid YAML. Links between pages are rewritten, and
 // the landing page sends old links (index.html#wind) to the right page.
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { build } from "esbuild";
 import { marked } from "marked";
 import YAML from "yaml";
 import * as mdi from "@mdi/js";
@@ -358,6 +360,54 @@ export async function buildLanding({ version, template, where, srcDir }) {
 }
 
 // npm run build calls this; it can also run on its own.
+// More icons for the icon field of the editor demo, next to the ones in use.
+const EXTRA_ICONS = `
+account account-group air-conditioner air-filter air-humidifier alarm-light alert apple arrow-down arrow-up
+ab-testing balcony bed bell bike blinds blur bluetooth book-open-variant broom bus calendar calendar-today
+camera car car-electric cat ceiling-light chart-line check-circle clock clock-outline cloud coffee compass
+compass-outline counter cube-outline desk-lamp dog door door-closed door-open earth eye fan fire flag flash
+flower flower-pollen fridge garage garage-open gauge gas-station gift grass hand-water heat-pump heating-coil
+home home-assistant home-battery home-outline home-thermometer hot-tub information key lamp leaf lightbulb
+lightbulb-outline lightning-bolt lock lock-open map-marker medal microphone molecule-co2 moon-full
+moon-waxing-gibbous motion-sensor mower music newspaper palm-tree parking phone piano pine-tree plus pool
+power power-plug printer radiator recycle robot-vacuum router-wireless ruler shield-home shower
+silverware-fork-knife smoke-detector snowflake snowflake-alert sofa solar-panel solar-power sprinkler stairs
+star sun-thermometer sun-wireless sunglasses table-chair television thermometer thermometer-high
+thermometer-low thermometer-water train trash-can tree tshirt-crew umbrella umbrella-outline walk wall-sconce
+washing-machine water water-boiler water-percent wave waves weather-sunset weather-sunset-down
+weather-sunset-up weather-tornado weather-hurricane weather-dust weather-hazy weather-partly-rainy
+weather-night-partly-cloudy weather-snowy-heavy white-balance-sunny wifi window-closed window-open
+window-shutter wind-turbine
+`.trim().split(/\s+/);
+
+// The editor demo: docs/editor.html and its script, from docs-src/editor/. The
+// script brings stand-ins for the parts of Home Assistant the editor uses.
+export async function buildEditorDemo({ dir = "docs-src/editor", srcDir = "src" } = {}) {
+  const [page, ...sources] = await Promise.all(["page.html", "ha-parts.js", "home.js", "demo.js"].map((f) => readFile(`${dir}/${f}`, "utf8")));
+  const icons = await iconSet(sources.join("\n"), srcDir, EXTRA_ICONS);
+  const { outputFiles } = await build({
+    entryPoints: [`${dir}/demo.js`],
+    bundle: true,
+    write: false,
+    format: "esm",
+    target: "es2022",
+    minify: true,
+    legalComments: "eof",
+    // The card is loaded as it is served, not bundled a second time.
+    external: ["./atmo-weather-card.js"],
+    plugins: [
+      {
+        name: "icons",
+        setup({ onResolve, onLoad }) {
+          onResolve({ filter: /^virtual:icons$/ }, () => ({ path: "icons", namespace: "icons" }));
+          onLoad({ filter: /.*/, namespace: "icons" }, () => ({ contents: JSON.stringify(icons), loader: "json" }));
+        },
+      },
+    ],
+  });
+  return { page: fill(page, { README }), script: outputFiles[0].text };
+}
+
 export async function writeDocs(version) {
   const [source, template, overview, landing] = await Promise.all([
     readFile("docs-src/documentation.md", "utf8"),
@@ -369,6 +419,9 @@ export async function writeDocs(version) {
   await mkdir("docs/docs", { recursive: true });
   for (const [file, html] of pages) await writeFile(`docs/docs/${file}`, html);
   await writeFile("docs/index.html", await buildLanding({ version, template: landing, where, srcDir: "src" }));
+  const editor = await buildEditorDemo();
+  await writeFile("docs/editor.html", editor.page);
+  await writeFile("docs/editor-demo.js", editor.script);
   return examples;
 }
 

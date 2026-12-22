@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-import { PAGES, buildDocs, buildLanding, renderDocs } from "../scripts/build-docs.mjs";
+import { PAGES, buildDocs, buildEditorDemo, buildLanding, renderDocs } from "../scripts/build-docs.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const DOCS = "https://whyisthisbroken.github.io/atmo-weather-card/";
@@ -235,4 +235,31 @@ test("the demo has an icon for every icon the layouts use", () => {
   const icons = JSON.parse(demo.match(/const ICONS = (\{.*?\});/)[1]);
   const used = new Set([...read("src/atmo-weather-config.js").matchAll(/mdi:([a-z0-9-]+)/g)].map((m) => m[1]));
   assert.deepEqual([...used].filter((n) => !icons[n]), []);
+});
+
+test("the editor demo is built from docs-src/editor", async () => {
+  const dir = SRC.replace(/src$/, "docs-src/editor");
+  const { page, script } = await buildEditorDemo({ dir, srcDir: SRC });
+  assert.equal(read("docs/editor.html"), page, "run npm run build (editor.html)");
+  assert.equal(read("docs/editor-demo.js"), script, "run npm run build (editor-demo.js)");
+  assert.ok(!page.includes("\r") && !page.includes("{{"));
+  for (const id of read("docs-src/editor/demo.js").matchAll(/\$\("([a-z-]+)"\)/g)) assert.ok(page.includes(`id="${id[1]}"`), `#${id[1]} is missing in the page`);
+});
+
+test("the editor demo has a stand-in for everything the editor takes from Home Assistant", () => {
+  const editor = read("src/atmo-weather-card-editor.js");
+  const parts = read("docs-src/editor/ha-parts.js");
+  const selectors = parts.slice(parts.indexOf("const SELECTORS = {"), parts.indexOf('define("ha-form"'));
+  const used = new Set([...editor.matchAll(/selector:\s*\{\s*([a-z_]+):/g)].map((m) => m[1]));
+  assert.ok(used.size >= 9, [...used].join());
+  assert.deepEqual([...used].filter((name) => !new RegExp(`^  ${name}: \\(`, "m").test(selectors)), []);
+  const elements = new Set([...editor.matchAll(/<(ha-[a-z-]+)/g)].map((m) => m[1]));
+  assert.deepEqual([...elements].filter((name) => !parts.includes(`define("${name}"`)), []);
+});
+
+test("every page and the README lead to the editor demo", () => {
+  for (const [name, html] of Object.entries({ landing, demo: read("docs/demo.html") })) assert.ok(html.includes('<a href="editor.html">Editor</a>'), name);
+  for (const [name, html] of Object.entries({ ...docPages, index: read("docs/docs/index.html") })) assert.ok(html.includes('<a href="../editor.html">Editor</a>'), name);
+  assert.ok(landing.includes('<a class="btn" href="editor.html">Try the editor</a>'));
+  assert.ok(read("README.md").includes(`${DOCS}editor.html`));
 });
