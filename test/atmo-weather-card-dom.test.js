@@ -1423,7 +1423,7 @@ test("a moon sensor wins, and without a usable one the card computes the phase",
 });
 
 test("date codes print dates and times like Home Assistant templates", async () => {
-  const { formatDateCodes, hasDateCodes, fcLabel } = await import("../src/atmo-weather-helpers.js");
+  const { formatDateCodes, hasDateCodes, forecastLabel } = await import("../src/atmo-weather-helpers.js");
   const d = new Date(2026, 10, 5, 7, 4, 9);
   assert.equal(formatDateCodes(d, "%d.%m.%Y %H:%M:%S", "en"), "05.11.2026 07:04:09");
   assert.equal(formatDateCodes(d, "%-d.%-m. %-H:%M %y", "en"), "5.11. 7:04 26");
@@ -1434,9 +1434,9 @@ test("date codes print dates and times like Home Assistant templates", async () 
   assert.equal(formatDateCodes("nonsense", "%d", "en"), "");
   assert.equal(formatDateCodes(d, "%d", "not-a-locale-!!"), "05");
   assert.ok(hasDateCodes("%a") && !hasDateCodes("plain") && !hasDateCodes(undefined) && !hasDateCodes("100%"));
-  assert.equal(fcLabel(d.toISOString(), true, "en", undefined, "%a %-d."), "Thu 5.");
+  assert.equal(forecastLabel(d.toISOString(), true, "en", undefined, "%a %-d."), "Thu 5.");
   // Without a code the usual label stays.
-  assert.equal(fcLabel(d.toISOString(), true, "en", undefined, "Day"), "Thu");
+  assert.equal(forecastLabel(d.toISOString(), true, "en", undefined, "Day"), "Thu");
 });
 
 test("date_format changes the label of a forecast chip and a time value", async () => {

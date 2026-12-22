@@ -1,8 +1,8 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 
 import { errors, makeHass, runFrames } from "./helpers/dom.js";
+import { buildStyles } from "../src/atmo-weather-styles.js";
 
 await import("../src/atmo-weather-card.js");
 await import("../src/atmo-weather-card-editor.js");
@@ -138,8 +138,8 @@ for (const [name, chip] of Object.entries(CHIPS)) {
     await settle(editor);
 
     for (const key of ["data", "text", "icon", "look", "position", "tap"]) {
-      editor._acc_open_0 = key;
-      editor._text_acc_0 = key === "text" ? "text_label" : null;
+      editor._chipTabs[0] = key;
+      editor._chipFolds[0] = key === "text" ? "text_label" : null;
       editor.requestUpdate();
       await settle(editor);
       await poke(editor, "[data-acc-kind=text]", (el) => el.click());
@@ -198,7 +198,7 @@ test("a hass update re-renders once and stops when removed", async () => {
   const { editor } = await mountEditor({ weather_entity: "weather.home" });
 
   editor.hass = makeHass({ weather: "rainy" });
-  assert.equal(editor._hassThrottle, true);
+  assert.ok(editor._hassThrottleTimer);
 
   editor.remove();
   assert.equal(editor._hassThrottleTimer ?? null, null);
@@ -477,7 +477,7 @@ test("a chip row shows the live value of its entity", async () => {
   editor._openPanel = "chips";
   await settle(editor);
   const subs = [...editor.shadowRoot.querySelectorAll(".card-row-sub")].map((el) => el.textContent);
-  assert.deepEqual(subs, ["21.5 °C", "80", "Entity not found"]);
+  assert.deepEqual(subs, ["21.5 °C", "Home · 80", "Entity not found"]);
 });
 
 test("the help button shows the explanation with a link to the docs", async () => {
@@ -553,7 +553,7 @@ test("sliders without a saved value show what the card uses", async () => {
   assert.equal(await value("sky", "Size (px)"), 62);
   // The card sits at z-index 1 without card_stack_order.
   assert.equal(await value("card", "Layer Order"), 1);
-  assert.match(readFileSync(new URL("../src/atmo-weather-styles.js", import.meta.url), "utf8"),/#card-root \{[^}]*z-index: var\(--awc-stack-order, 1\)/);
+  assert.match(buildStyles(), /#card-root \{[^}]*z-index: var\(--awc-stack-order, 1\)/);
   assert.equal(await value("sky", "Star Twinkle Speed"), 0.5);
   assert.equal(await value("performance", "Animation Speed"), 1);
 });
@@ -837,8 +837,8 @@ test("a chip showing a point in time offers a date format instead of a unit", as
   editor._openPanel = "chips";
   const names = async (idx) => {
     editor._expandedChip = idx;
-    editor[`_acc_open_${idx}`] = "text";
-    editor[`_text_acc_${idx}`] = "text_value";
+    editor._chipTabs[idx] = "text";
+    editor._chipFolds[idx] = "text_value";
     await settle(editor);
     const forms = [...editor.shadowRoot.querySelectorAll("ha-form")].flatMap((f) => (f.schema || []).map((s) => s.name));
     return forms;
@@ -849,8 +849,8 @@ test("a chip showing a point in time offers a date format instead of a unit", as
   assert.ok(!(await names(1)).includes("date_format"));
   // A forecast chip offers it for its day label.
   editor._expandedChip = 2;
-  editor._acc_open_2 = "text";
-  editor._text_acc_2 = "text_label";
+  editor._chipTabs[2] = "text";
+  editor._chipFolds[2] = "text_label";
   await settle(editor);
   const form = [...editor.shadowRoot.querySelectorAll("ha-form")].find((f) => (f.schema || []).some((s) => s.name === "date_format"));
   assert.ok(form);
@@ -868,7 +868,7 @@ test("the chip type offers Sun path for sun entities and leaves no gauge keys be
   let { editor, emitted } = await mountEditor({ weather_entity: "weather.home", chips: [{ entity: "sun.sun", type: "ring", ring_min: 0, ring_max: 10 }] });
   editor._openPanel = "chips";
   editor._expandedChip = 0;
-  editor._acc_open_0 = "look";
+  editor._chipTabs[0] = "look";
   await settle(editor);
   assert.ok(typeButtons(editor).includes("Sun path"));
   [...editor.shadowRoot.querySelectorAll(".chip-tab-body .segmented[aria-label='Chip type'] button")].find((b) => b.textContent.trim() === "Sun path").click();
@@ -880,7 +880,7 @@ test("the chip type offers Sun path for sun entities and leaves no gauge keys be
   ({ editor } = await mountEditor({ weather_entity: "weather.home", chips: [{ entity: "sensor.temperature" }] }));
   editor._openPanel = "chips";
   editor._expandedChip = 0;
-  editor._acc_open_0 = "look";
+  editor._chipTabs[0] = "look";
   await settle(editor);
   assert.deepEqual(typeButtons(editor), ["Default", "Ring", "Bar"]);
 });
@@ -889,7 +889,7 @@ test("the visibility tab writes Home Assistant conditions for a chip", async () 
   const { editor, emitted } = await mountEditor({ weather_entity: "weather.home", chips: [{ entity: "sensor.temperature" }] });
   editor._openPanel = "chips";
   editor._expandedChip = 0;
-  editor._acc_open_0 = "visibility";
+  editor._chipTabs[0] = "visibility";
   await settle(editor);
   const visForm = () => [...editor.shadowRoot.querySelectorAll("ha-form")].find((f) => (f.schema || []).some((s) => s.name === "condition"));
   const send = async (value) => {
@@ -929,7 +929,7 @@ test("an and/or/not group stays as it is and points to YAML", async () => {
   const { editor } = await mountEditor({ weather_entity: "weather.home", chips: [{ entity: "sensor.temperature", visibility: [group] }] });
   editor._openPanel = "chips";
   editor._expandedChip = 0;
-  editor._acc_open_0 = "visibility";
+  editor._chipTabs[0] = "visibility";
   await settle(editor);
   assert.ok(editor.shadowRoot.textContent.includes("YAML editor"));
   assert.ok(editor.shadowRoot.querySelector(".vis-status"));
@@ -971,10 +971,10 @@ test("a chip moves between the two chip areas and free positioning", async () =>
   const { editor, emitted } = await mountEditor({ weather_entity: "weather.home", chips: [{ entity: "sensor.temperature" }, { entity: "weather.home", attribute: "humidity" }] });
   editor._openPanel = "chips";
   editor._expandedChip = 0;
-  editor._acc_open_0 = "position";
+  editor._chipTabs[0] = "position";
   await settle(editor);
   const pick = async (place) => {
-    editor.shadowRoot.querySelector(`[data-place="${place}"]`).click();
+    editor.shadowRoot.querySelector(`[data-key="place"][data-value="${place}"]`).click();
     await settle(editor);
     return emitted.at(-1).chips[0];
   };

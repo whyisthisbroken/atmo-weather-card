@@ -101,13 +101,13 @@ export async function collectEditorTexts() {
     for (let i = 0; i < CHIPS.length; i++) {
       editor._expandedChip = i;
       for (const tab of ["data", "text", "icon", "look", "position", "tap"]) {
-        editor[`_acc_open_${i}`] = tab;
+        editor._chipTabs[i] = tab;
         editor.requestUpdate();
         await settle(editor);
       }
-      editor[`_acc_open_${i}`] = "text";
+      editor._chipTabs[i] = "text";
       for (const sub of ["text_label", "text_value", "text_sub", "text_marquee"]) {
-        editor[`_text_acc_${i}`] = sub;
+        editor._chipFolds[i] = sub;
         editor.requestUpdate();
         await settle(editor);
       }

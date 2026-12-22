@@ -127,16 +127,22 @@ test("the editor asks the forecast for Panel's rain tile, like the card", async 
 
 // Report of 2026-11-22: the temperature curve could be picked in Home, where
 // it never shows.
-test("the temperature curve is greyed out with a hint where it cannot show", async () => {
+test("the temperature curve gives way to a hint where it cannot show", async () => {
   assert.equal(curveHasChips(applyCardLayout(HOME).chips), false);
   assert.equal(curveHasChips(applyCardLayout({ ...HOME, card_layout: "panel" }).chips), true);
   assert.equal(curveHasChips([{ forecast: "hourly", attribute: "temperature" }, { forecast: "hourly", attribute: "temperature", forecast_offset: 1 }]), true);
   assert.equal(curveHasChips([{ forecast: "hourly", attribute: "temperature" }, { forecast: "hourly", attribute: "temperature", area: 2 }]), false);
   assert.equal(curveHasChips([{ forecast: "hourly", attribute: "temperature", position: "custom" }, { forecast: "hourly", attribute: "temperature" }]), false);
   const home = await mountEditor(HOME);
+  const field = ({ editor }) => [...editor.shadowRoot.querySelectorAll("ha-form")].some((f) => f.schema.some((s) => s.name === "forecast_curve"));
   assert.ok(home.editor.shadowRoot.querySelector(".curve-unused"));
+  assert.ok(!field(home));
+  document.body.replaceChildren();
+  // A curve you had chosen before can still be taken away.
+  assert.ok(field(await mountEditor({ ...HOME, forecast_curve: "line" })));
   document.body.replaceChildren();
   const panel = await mountEditor({ ...HOME, card_layout: "panel" });
   assert.ok(!panel.editor.shadowRoot.querySelector(".curve-unused"));
+  assert.ok(field(panel));
   assert.ok(layoutDefaults("panel", "weather.home").forecast_curve);
 });

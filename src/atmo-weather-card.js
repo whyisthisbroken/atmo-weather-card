@@ -10,7 +10,6 @@ import {
   planeSpeedForScale,
   drawCelestialClouds,
   drawComets,
-  drawClouds,
   drawFog,
   drawHail,
   drawLightning,
@@ -20,7 +19,6 @@ import {
   drawShootingStars,
   drawStars,
   drawSnow,
-  drawWindVapor,
   renderAnimationFrame,
   shouldSkipFrame,
   trailPoints,
@@ -67,9 +65,8 @@ import {
   CLOUD_PALETTES,
   CLOUD_TYPES,
   CONTRAIL_OFFSETS,
-  FALLBACK_WEATHER,
+  NO_WEATHER,
   FILTER_PRESETS,
-  FORECAST_ATTR_ICONS,
   LIGHT_BAD_BOOST_TYPES,
   LIMITS,
   MOON_CRATERS,
@@ -81,7 +78,8 @@ import {
   PERFORMANCE_CONFIG,
   PERF_PRESETS,
   PLANE_PATH,
-  POS_CLASSES,
+  readingIcon,
+  readingUnit,
   STAR_PALETTE_GLOW,
   STAR_PALETTE_GOLDEN,
   STAR_TIER_PROPS,
@@ -90,12 +88,9 @@ import {
   TRAIL_CAP_COMET,
   TRAIL_CAP_PLANE,
   TRAIL_CAP_SHOOTING_STAR,
-  WEATHER_ATTR_ICONS,
   WEATHER_CLASSES,
   WEATHER_ICONS,
   WEATHER_MAP,
-  _FC_UNIT_FALLBACK,
-  _FC_UNIT_MAP,
 } from "./atmo-weather-data.js";
 import {
   applyCompassAngle,
@@ -119,16 +114,15 @@ import { editorLanguage, makeTranslator } from "./atmo-weather-i18n.js";
 import { sunPathState, sunPathSvg, sunPathTime } from "./atmo-weather-sunpath.js";
 import {
   buildImageRules,
-  computeGauge,
   escapeHtml,
   escapeHtmlAttr,
-  fcFilterPast,
-  fcFingerprint,
-  fcLabel,
-  formatDateCodes,
-  hasDateCodes,
+  dateTimeText,
+  forecastLabel,
+  gaugeFill,
+  numberText,
+  numeric,
+  upcomingForecast,
   moonPhaseAt,
-  timeFormatOptions,
   forecastUnavailableText,
   imageMaxWidth,
   cssLengths,
@@ -136,13 +130,14 @@ import {
   imageRuleMatches,
   imageRuleValue,
   loadFigtreeFont,
-  parseAnchor,
-  parseCSSVal,
+  anchorSides,
+  cssLength,
+  cssSize,
   resolveBackgroundStyle,
   stripTrailingUnit,
-  thresholdSig,
+  unitInText,
 } from "./atmo-weather-helpers.js";
-import { buildStyles } from "./atmo-weather-styles.js";
+import { buildStyles, cardPadding } from "./atmo-weather-styles.js";
 import {
   MAX_DENSITY,
   precipCounts,
@@ -159,17 +154,17 @@ const CARD_VERSION =
 const EDITOR_HASH =
   typeof __AWC_EDITOR_HASH__ === "string" ? __AWC_EDITOR_HASH__ : CARD_VERSION;
 console.info(
-  `%c ATMO WEATHER CARD ${CARD_VERSION} `,
-  "color: white; font-weight: 700; background: linear-gradient(90deg, #355C7D 0%, #6C5B7B 50%, #C06C84 100%); padding: 6px 12px; border-radius: 6px; font-family: sans-serif; letter-spacing: 0.5px; text-shadow: 0 1px 2px rgba(0,0,0,0.2);",
+  `%cAtmo Weather Card%c${CARD_VERSION}`,
+  "background: #24425f; color: #fff; padding: 4px 8px; border-radius: 4px 0 0 4px",
+  "background: #7db4e0; color: #10202e; padding: 4px 8px; border-radius: 0 4px 4px 0",
 );
+// A browser can only animate a variable whose type it knows; without this the
+// ring of a gauge jumps to its value.
 try {
-  CSS.registerProperty({
-    name: "--awc-ring-pct",
-    syntax: "<percentage>",
-    inherits: true,
-    initialValue: "0%",
-  });
-} catch (_) {}
+  CSS.registerProperty({ name: "--awc-ring-pct", initialValue: "0%", inherits: true, syntax: "<percentage>" });
+} catch {
+  // Registered already, or a browser without registerProperty.
+}
 // Weather attributes behind the measured effects, see atmo-weather-atmosphere.js.
 const atmoSignature = (a) =>
   [a.cloud_coverage, a.visibility, a.humidity, a.dew_point].join("|");
@@ -205,89 +200,218 @@ const _fcCache = new Map(); // module-level: survives HA editor destroy/recreate
 // Shared by all cards, each file is asked once per page load.
 const _folderSeen = new Map();
 const _folderWait = new Map();
-class AtmosphericWeatherCard extends HTMLElement {
+// Small helpers for the chips and the card frame.
+const optionText = (value) => String(value || "").trim();
+const lowerText = (value) => optionText(value).toLowerCase();
+const oneOf = (value, allowed, fallback) => {
+  const text = lowerText(value);
+  return allowed.includes(text) ? text : fallback;
+};
+// True when the value under key is a new one, and remembers it.
+const isNews = (seen, key, value) => {
+  if (seen[key] === value) return false;
+  seen[key] = value;
+  return true;
+};
+const setShown = (el, shown) => {
+  const display = shown ? "" : "none";
+  if (el.style.display !== display) el.style.display = display;
+};
+// Of all the classes prefix + name, the element keeps the active one.
+const setOneClass = (el, prefix, names, active) => {
+  for (const name of names) el.classList.toggle(`${prefix}${name}`, name === active);
+};
+const setPositionClass = (el, position) => {
+  el.classList.remove(...[...el.classList].filter((name) => name.startsWith("pos-")));
+  el.classList.add(`pos-${position}`);
+};
+const styleAttr = (styles) => {
+  const list = (styles || []).filter(Boolean);
+  return list.length ? ` style="${escapeHtmlAttr(list.join(";"))}"` : "";
+};
+const attributesOf = (hass, id) => (hass.states[id] && hass.states[id].attributes) || {};
+// The unit Home Assistant puts behind a live value.
+const liveUnit = (attribute, attributes) => {
+  if (!attribute) return attributes.unit_of_measurement || "";
+  const known = readingUnit(attribute, attributes);
+  if (known) return known;
+  if (attribute.includes("temp")) return attributes.temperature_unit || "";
+  return /humidity|probability/.test(attribute) ? "%" : "";
+};
+const forecastType = (chip) => (chip.forecast === "hourly" ? "hourly" : "daily");
+const forecastKey = (chip) => `${chip.entity}|${forecastType(chip)}`;
+const forecastOffset = (chip) => Math.max(parseInt(chip.forecast_offset, 10) || 0, 0);
+// The entities a chip reads, each with the attribute it shows.
+const chipSources = (chip) =>
+  chip.entity
+    ? [
+        [chip.entity, chip.attribute],
+        [chip.name_sensor, chip.name_attribute],
+        [chip.sub_value_entity, chip.sub_value_attribute],
+        [chip.gauge_entity, chip.gauge_attribute],
+      ].filter(([id]) => id)
+    : [];
+
+const CHIP_FORMATS = Object.freeze(["inline", "stacked", "vertical"]);
+const CHIP_ALIGNS = Object.freeze(["start", "center", "end", "spread"]);
+const OVERFLOWS = Object.freeze(["ellipsis", "clip", "wrap", "marquee"]);
+const AREA_LAYOUTS = Object.freeze(["wrap", "grid", "horizontal-scroll", "vertical-scroll"]);
+const AREA_SPOTS = Object.freeze(
+  ["left", "center", "right"].flatMap((side) => [side, `top-${side}`, `bottom-${side}`]),
+);
+const BACKGROUND_STYLES = Object.freeze(["frosted", "contrast", "theme"]);
+const PAD_X = cardPadding("h");
+const PAD_Y = cardPadding("v");
+// CSS variables and the options that fill them: for the whole card, for one
+// chip area, and for a single chip (with the card option behind it).
+const CARD_VARS = Object.freeze([
+  ["--awc-bottom-font-size", "chip_text_size"],
+  ["--awc-chip-name-font-size", "chip_label_size"],
+  ["--awc-chips-padding", "chip_padding"],
+  ["--awc-chip-gap", "chip_gap"],
+  ["--awc-chip-text-gap", "chip_text_gap"],
+  ["--awc-icon-size", "chip_icon_size"],
+  ["--awc-icon-padding", "chip_icon_padding"],
+]);
+const AREA_VARS = Object.freeze([
+  ["--awc-row-width", "chip_area_width"],
+  ["--awc-row-height", "chip_area_height"],
+  ["--awc-bottom-gap", "chip_area_gap"],
+  ["--awc-container-padding", "chip_area_padding"],
+  ["--awc-container-bg-color", "chip_area_background_color"],
+]);
+const CHIP_VARS = Object.freeze([
+  ["background_color", ["--awc-bottom-bg-color"], "chip_background_color"],
+  ["icon_background_color", ["--awc-stacked-icon-bg"], "chip_icon_background_color"],
+  ["text_size", ["font-size", "--awc-bottom-font-size"]],
+  ["label_size", ["--awc-chip-name-font-size"]],
+  ["sub_value_size", ["--awc-sub-size"]],
+  ["value_weight", ["--awc-chip-value-weight", "--awc-stacked-value-weight"]],
+  ["label_weight", ["--awc-chip-name-weight"]],
+  ["sub_value_weight", ["--awc-sub-weight"]],
+  ["inner_gap", ["--awc-chip-gap"]],
+  ["text_gap", ["--awc-chip-text-gap"]],
+  ["icon_size", ["--awc-icon-size"]],
+  ["icon_padding", ["--awc-icon-padding"]],
+]);
+// All of them are sizes, apart from the colors and the weights.
+const varValue = (option, value) => (/_(color|weight)$/.test(option) ? optionText(value) : cssLengths(value));
+// The moving part of a gauge: element, variable and the value of an empty one.
+const GAUGE_PARTS = Object.freeze([
+  [".chip-ring-wrap", "--awc-ring-pct", "0%"],
+  [".chip-bar-fill", "--awc-bar-scale", "0"],
+]);
+// Back to front: sky, clouds, house, precipitation, frost, text. The spill
+// canvas lies below the card, outside its rounded corners: rain and snow that
+// fall out of it (effect_spill).
+const CARD_MARKUP = `
+<div id="card-root">
+  <canvas id="bg-canvas"></canvas>
+  <canvas id="mid-canvas"></canvas>
+  <div id="image-slot"><img /></div>
+  <canvas id="fg-canvas"></canvas>
+  <div id="frost"></div>
+  <div id="text-scrim"></div>
+  <div id="wind-compass" hidden></div>
+  <div id="text-wrapper">
+    <div id="chips-group"><div id="chips-row"></div></div>
+    <div id="chips-group-2" style="display:none"><div id="chips-row-2"></div></div>
+  </div>
+  <div id="custom-cards-wrapper"></div>
+</div>
+<canvas id="spill-canvas" hidden></canvas>`;
+
+// Every field of a new card and what it starts with.
+const startValues = () => ({
+  // Home Assistant
+  _hass: null,
+  _lastState: null,
+  _lastSnapshot: null,
+  _stateInitialized: false,
+  _hasReceivedFirstHass: false,
+  _entityErrors: new Map(),
+  _lastErrorLog: 0,
+  _fcSubs: new Map(),
+  _fcData: new Map(_fcCache),
+  // DOM
+  _initialized: false,
+  _customCardElements: [],
+  _prevStyleSig: null,
+  // Life on the page: size, visibility, frames
+  _isVisible: false,
+  _resizeObserver: null,
+  _intersectionObserver: null,
+  _initializationComplete: false,
+  _renderGate: { hasFirstHass: false, hasValidDimensions: false, isRevealed: false },
+  _cachedDimensions: { width: 0, height: 0, dpr: 1 },
+  _lastInitWidth: 0,
+  _needsReinit: false,
+  _pendingResize: false,
+  _resizeDebounceTimer: null,
+  _animID: null,
+  _lastFrameTime: 0,
+  _frameScale: 1,
+  // Sky
+  _params: WEATHER_MAP["default"],
+  _renderState: null,
+  _isThemeDark: false,
+  _isTimeNight: false,
+  _celestialSize: null,
+  _moonPhaseState: "full_moon",
+  _moonPhaseConfig: MOON_PHASES["full_moon"],
+  _sunPulsePhase: 0,
+  _flashHold: 0,
+  _flashOpacity: 0,
+  _layerFadeProgress: { stars: 1, clouds: 1, precipitation: 1, effects: 1 },
+  // Wind. _windDir is its direction on the screen, -1 left to 1 right, eased
+  // on a turn.
+  _windKmh: 0,
+  _windSpeed: 0.1,
+  _windGust: 0,
+  _gustPhase: 0,
+  _microGustPhase: 0,
+  _windDir: null,
+  _windDirTarget: 1,
+  // Options, until setConfig reads them
+  _animationSpeed: 1.0,
+  _birdAnimationSpeed: 0.3,
+  _starAnimationSpeed: 0.5,
+  _faunaBirdsAtNight: true,
+  _perfFps: 30,
+  _perfDpr: PERFORMANCE_CONFIG.MAX_DPR,
+  _perfEffects: 1,
+  _perfFauna: 2,
+  _perfCloudRes: CLOUD_ATLAS_SIZE_DEFAULT,
+  _perfCloudQuality: 1.5,
+  // Baked clouds
+  _cloudSunAngleLighting: false,
+  _cloudBreathingShapes: false,
+  _cloudBreathingTimer: null,
+  _lastBakeTime: null,
+  _lastSunAngleBucket: null,
+  _pendingCloudBakes: new Set(),
+  _pendingBakeTimer: null,
+  _pendingBakeRequested: false,
+});
+
+// One of the three colors of a star palette, k from 0 to 1. Each entry starts
+// with the k it reaches to.
+const starColor = (palette, k) => {
+  const [, ...hsl] = palette[k < palette[0][0] ? 0 : k > palette[1][0] ? 2 : 1];
+  const rgb = hslToRgb(...hsl);
+  return { rgb, css: `rgb(${rgb})` };
+};
+
+class AtmoWeatherCard extends HTMLElement {
   // CONSTRUCTOR & LIFECYCLE
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._animID = null;
-    this._lastFrameTime = 0;
-    this._frameScale = 1;
-    this._boundAnimate = this._animate.bind(this);
-    for (const key of PARTICLE_ARRAYS) this[key] = [];
-    this._params = WEATHER_MAP["default"];
-    this._flashOpacity = 0;
-    this._flashHold = 0;
-    this._isTimeNight = false;
-    this._isThemeDark = false;
-    this._lastState = null;
-    this._stateInitialized = false;
-    this._hasReceivedFirstHass = false;
-    this._renderState = null;
-    this._celestialSize = null;
-    this._moonPhaseState = "full_moon";
-    this._moonPhaseConfig = MOON_PHASES["full_moon"];
-    this._windGust = 0;
-    this._gustPhase = 0;
-    this._windSpeed = 0.1;
-    this._animationSpeed = 1.0;
-    this._birdAnimationSpeed = 0.3;
-    this._starAnimationSpeed = 0.5;
-    this._windKmh = 0;
-    // Screen direction of the wind, -1 left to 1 right, eased on a turn.
-    this._windDir = null;
-    this._windDirTarget = 1;
-    this._microGustPhase = 0;
-    this._layerFadeProgress = {
-      stars: 1,
-      clouds: 1,
-      precipitation: 1,
-      effects: 1,
-    };
-    this._sunPulsePhase = 0;
-    this._initialized = false;
-    this._initializationComplete = false;
-    this._isVisible = false;
-    this._intersectionObserver = null;
-    this._renderGate = {
-      hasValidDimensions: false,
-      hasFirstHass: false,
-      isRevealed: false,
-    };
-    this._resizeDebounceTimer = null;
-    this._pendingResize = false;
-    this._needsReinit = false;
-    this._cachedDimensions = { width: 0, height: 0, dpr: 1 };
-    this._perfCloudRes = CLOUD_ATLAS_SIZE_DEFAULT;
-    this._perfFps = 30;
-    this._perfCloudQuality = 1.5;
-    this._perfEffects = 1;
-    this._perfFauna = 2;
-    this._cloudSunAngleLighting = false;
-    this._cloudBreathingShapes = false;
-    this._lastSunAngleBucket = null;
-    this._lastBakeTime = null;
-    this._pendingCloudBakes = new Set();
-    this._pendingBakeRequested = false;
-    this._pendingBakeTimer = null;
-    this._cloudBreathingTimer = null;
-    this._faunaBirdsAtNight = true;
-    this._perfDpr = PERFORMANCE_CONFIG.MAX_DPR;
-    this._lastInitWidth = 0;
-    this._lastLocStr = null;
-    this._lastSnapshot = null;
-    this._prevStyleSig = this._prevPosSig = this._prevCcSig = null;
-    this._lastRowSigs = null;
-    this._entityErrors = new Map();
-    this._lastErrorLog = 0;
-    this._customCardElements = [];
-    this._hass = null;
-    this._prevCustomCssClasses = null;
-    this._boundVisibilityChange = this._handleVisibilityChange.bind(this);
-    this._boundTap = this._handleTap.bind(this);
-    this._fcData = new Map(_fcCache);
-    this._fcSubs = new Map();
-    this._precisionFmtCache = null;
+    Object.assign(this, startValues());
+    for (const list of PARTICLE_ARRAYS) this[list] = [];
+    this._boundAnimate = (time) => this._animate(time);
+    this._boundTap = (event) => this._handleTap(event);
+    this._boundVisibilityChange = (entries) => this._handleVisibilityChange(entries);
   }
   get _isLightBackground() {
     return !this._isThemeDark;
@@ -306,42 +430,21 @@ class AtmosphericWeatherCard extends HTMLElement {
   // HOME ASSISTANT LIFECYCLE
   connectedCallback() {
     loadFigtreeFont();
-    if (!this._resizeObserver) {
+    if (!this._resizeObserver)
       this._resizeObserver = new ResizeObserver((entries) => {
-        if (!entries.length) return;
-        // Use borderBoxSize to capture the full visual dimension including
-        // padding. contentRect strips padding, which breaks full-width mode
-        // where negative margins + positive padding create edge-to-edge bleed.
-        const { inlineSize, blockSize } = entries[0].borderBoxSize[0];
-        // The wide layout turns into the standard one on a narrow card.
-        if (this._layoutNeedsWidth(inlineSize)) {
-          this._layoutWidth = inlineSize;
-          this.setConfig(this._sourceConfig);
-        }
-        this._layoutWidth = inlineSize;
-        const changed = this._updateCanvasDimensions(inlineSize, blockSize);
-        this._scheduleCurve();
-        this._scheduleCompassFit();
-        if (!this._initializationComplete) {
-          this._tryInitialize();
-        } else if (changed) {
-          this._scheduleParticleReinit();
-        }
+        if (entries.length) this._onResize(entries[0]);
       });
-    }
-    if (!this._intersectionObserver) {
-      this._intersectionObserver = new IntersectionObserver(
-        this._boundVisibilityChange,
-        {
-          threshold: PERFORMANCE_CONFIG.VISIBILITY_THRESHOLD,
-          rootMargin: "200px",
-        },
-      );
-    }
-    if (this._elements && this._elements.root) {
-      this._resizeObserver.observe(this._elements.root);
+    if (!this._intersectionObserver)
+      this._intersectionObserver = new IntersectionObserver(this._boundVisibilityChange, {
+        // Starts a little early, so a card scrolling in is already moving.
+        rootMargin: "200px",
+        threshold: PERFORMANCE_CONFIG.VISIBILITY_THRESHOLD,
+      });
+    const root = this._elements && this._elements.root;
+    if (root) {
       this.addEventListener("click", this._boundTap);
-      this._intersectionObserver.observe(this._elements.root);
+      this._intersectionObserver.observe(root);
+      this._resizeObserver.observe(root);
     }
     if (this._initializationComplete) {
       this._startAnimation();
@@ -352,6 +455,20 @@ class AtmosphericWeatherCard extends HTMLElement {
     // disconnectedCallback ends all forecast subscriptions.
     this._syncFc();
     this._watchVisibility();
+  }
+  _onResize(entry) {
+    // The border box is the whole visible card. The content box leaves out the
+    // padding, which is what card_full_width uses to reach the screen edges.
+    const [{ inlineSize: width, blockSize: height }] = entry.borderBoxSize;
+    // The wide layout turns into the standard one on a narrow card.
+    const relayout = this._layoutNeedsWidth(width);
+    this._layoutWidth = width;
+    if (relayout) this.setConfig(this._sourceConfig);
+    const sizeChanged = this._updateCanvasDimensions(width, height);
+    this._scheduleCurve();
+    this._scheduleCompassFit();
+    if (!this._initializationComplete) this._tryInitialize();
+    else if (sizeChanged) this._scheduleParticleReinit();
   }
   // Chip conditions on the screen size or the clock change without a state
   // change, so the card listens to those itself.
@@ -403,32 +520,26 @@ class AtmosphericWeatherCard extends HTMLElement {
   }
   disconnectedCallback() {
     this._stopAnimation();
+    this._isVisible = false;
+    this._initializationComplete = false;
+    this.removeEventListener("click", this._boundTap);
+    for (const observer of [this._resizeObserver, this._intersectionObserver, this._marqueeObserver])
+      if (observer) observer.disconnect();
+    // The next text update builds the marquee observer again.
+    this._marqueeObserver = null;
     this._finishImageFade();
     // An image still loading is dropped; the next hass update asks again.
     this._imgToken = (this._imgToken || 0) + 1;
     this._imgPending = null;
-    if (this._resizeObserver) this._resizeObserver.disconnect();
-    if (this._intersectionObserver) this._intersectionObserver.disconnect();
-    if (this._marqueeObserver) this._marqueeObserver.disconnect();
-    this._marqueeObserver = null;
-    for (const unsub of this._fcSubs.values()) unsub();
-    this._fcSubs.clear();
-    if (this._resizeDebounceTimer) {
-      clearTimeout(this._resizeDebounceTimer);
-      this._resizeDebounceTimer = null;
-    }
+    for (const key of [...this._fcSubs.keys()]) this._stopFcSub(key);
+    clearTimeout(this._resizeDebounceTimer);
+    clearTimeout(this._pendingBakeTimer);
+    this._resizeDebounceTimer = this._pendingBakeTimer = null;
+    this._pendingCloudBakes.clear();
     this._clearCloudBreathingTimer();
     this._unwatchVisibility();
-    if (this._pendingBakeTimer) {
-      clearTimeout(this._pendingBakeTimer);
-      this._pendingBakeTimer = null;
-    }
-    this._pendingCloudBakes.clear();
-    this._isVisible = false;
-    this.removeEventListener("click", this._boundTap);
     this._clearAllParticles();
     this._customCardElements = [];
-    this._initializationComplete = false;
   }
   setConfig(config) {
     const previousConfig = this._config;
@@ -448,167 +559,16 @@ class AtmosphericWeatherCard extends HTMLElement {
     if (this.isConnected) this._watchVisibility();
     this._initDOM();
     this._applyOwnCss(config.css);
-    if (config.card_stack_order !== undefined) {
-      this.style.setProperty("--awc-stack-order", config.card_stack_order);
-    } else {
-      this.style.removeProperty("--awc-stack-order");
-    }
-    if (config.card_square) {
-      this.style.height = "auto";
-      this.style.minHeight = "0";
-      this.style.aspectRatio = "1 / 1";
-    } else if (String(config.card_height).toLowerCase() === "auto") {
-      this.style.height = "100%";
-      this.style.minHeight = "0";
-      this.style.aspectRatio = "auto";
-    } else {
-      const heightConfig = config.card_height;
-      const rawHeight =
-        heightConfig == null || String(heightConfig).trim() === ""
-          ? "200px"
-          : String(heightConfig).trim();
-      const cssHeight = /^-?\d+(?:\.\d+)?$/.test(rawHeight)
-        ? `${rawHeight}px`
-        : rawHeight;
-      this.style.height = cssHeight;
-      this.style.minHeight = cssHeight;
-      this.style.aspectRatio = "auto";
-    }
-    if (this._elements && this._elements.imageSlot) {
-      const slot = this._elements.imageSlot;
-      const scale = config.image_scale !== undefined ? config.image_scale : 100;
-      const align = (
-        config.image_alignment || CONFIG_DEFAULTS.image_alignment
-      ).toLowerCase();
-      const padH =
-        "var(--_awc-pad-h, var(--awc-card-padding, var(--ha-space-4, 16px)))";
-      const padV =
-        "var(--_awc-pad-v, var(--awc-card-padding, var(--ha-space-4, 16px)))";
-      const [v, h] = parseAnchor(align);
-      // image_max_width: the most of the card width the picture may take. The
-      // whole picture shrinks (height follows its shape), so it keeps its spot.
-      const maxWidth = imageMaxWidth(config.image_max_width);
-      const maxW = maxWidth.endsWith("%") ? `${parseFloat(maxWidth)}cqw` : maxWidth;
-      slot.style.height = maxW
-        ? `min(${scale}%, calc(${maxW} / var(--_awc-img-ar, 0.0001)))`
-        : `${scale}%`;
-      slot.style.maxWidth = maxWidth;
-      slot.style.setProperty("--_awc-img-pos", maxWidth ? `${h === "left" ? "left" : h === "center" ? "center" : "right"} bottom` : "");
-      // image_x / image_y move the picture from its spot; % is of the card.
-      const len = (raw) => {
-        const s = raw !== undefined ? String(raw).trim() : "";
-        if (!s) return "0px";
-        return /[%a-z]/i.test(s) ? s : `${s}px`;
-      };
-      const ox = len(config.image_x),
-        oy = len(config.image_y);
-      slot.style.top = slot.style.bottom = slot.style.left = slot.style.right = "auto";
-      const t = [];
-      if (h === "left") slot.style.left = `calc(${padH} + (${ox}))`;
-      else if (h === "center") {
-        slot.style.left = `calc(50% + (${ox}))`;
-        t.push("translateX(-50%)");
-      } else slot.style.right = `calc(${padH} - (${ox}))`;
-      // Positive image_y moves away from the edge the picture sits at.
-      if (v === "top") slot.style.top = `calc(${padV} + (${oy}))`;
-      else if (v === "center") {
-        slot.style.top = `calc(50% + (${oy}))`;
-        t.push("translateY(-50%)");
-      } else slot.style.bottom = `calc(${padV} + (${oy}))`;
-      slot.style.transform = t.join(" ");
-    }
-    const root = this._elements.root;
-    root.classList.toggle("no-mask-v", config.card_mask_vertical === false);
+    this._applyHeight(config);
+    this._placeImage(config);
+    const { root } = this._elements;
     root.classList.toggle("no-mask-h", config.card_mask_horizontal === false);
-    const hasTapAction =
-      config.card_tap_action &&
-      config.card_tap_action.action &&
-      config.card_tap_action.action !== "none";
-    root.classList.toggle("clickable", !!hasTapAction);
+    root.classList.toggle("no-mask-v", config.card_mask_vertical === false);
+    root.classList.toggle("clickable", ((config.card_tap_action || {}).action || "none") !== "none");
     this._imageRules = buildImageRules(config);
-    const csz =
-      config.celestial_size != null
-        ? parseInt(config.celestial_size, 10)
-        : null;
-    this._celestialSize = csz && csz > 0 ? csz : null;
-    this._customCardElements = [];
-    this._prevCcSig = null;
-    if (this._elements && this._elements.customCardsWrapper) {
-      this._elements.customCardsWrapper.innerHTML = "";
-      this._elements.customCardsWrapper.classList.toggle("has-cards", false);
-      if (this._prevCustomCssClasses && this._prevCustomCssClasses.length)
-        this._elements.customCardsWrapper.classList.remove(
-          ...this._prevCustomCssClasses,
-        );
-      const userClasses = (config.custom_cards_css_class || "")
-        .split(" ")
-        .filter(Boolean);
-      this._prevCustomCssClasses = userClasses.length ? userClasses : null;
-      if (userClasses.length)
-        this._elements.customCardsWrapper.classList.add(...userClasses);
-    }
-    const customCards = this._config.custom_cards;
-    // Home Assistant provides loadCardHelpers; without it (another frontend)
-    // the embedded cards stay empty instead of breaking the whole card.
-    if (
-      Array.isArray(customCards) &&
-      customCards.length > 0 &&
-      this._elements &&
-      this._elements.customCardsWrapper &&
-      typeof window.loadCardHelpers === "function"
-    ) {
-      this._elements.customCardsWrapper.classList.add("has-cards");
-      const expectedConfig = this._config;
-      window.loadCardHelpers().then((helpers) => {
-        const wrapper = this._elements && this._elements.customCardsWrapper;
-        if (!wrapper) return;
-        if (this._config !== expectedConfig) return;
-        for (const cardConfig of customCards) {
-          if (!cardConfig || !cardConfig.type) continue;
-          const el = helpers.createCardElement(cardConfig);
-          if (cardConfig.custom_width) {
-            el.style.width = cardConfig.custom_width;
-            el.style.flex = "none";
-          }
-          if (cardConfig.custom_height !== undefined) {
-            let ch = String(cardConfig.custom_height).trim();
-            if (!isNaN(ch) && ch !== "") ch += "px";
-            el.style.height = ch;
-          }
-          this._customCardElements.push(el);
-          wrapper.appendChild(el);
-          if (this._hass) el.hass = this._hass;
-        }
-      }, () => {});
-    }
-    this._lastSnapshot =
-      this._prevRowOverflow =
-      this._prevRowWidth =
-      this._prevRowHeight =
-      this._prevFullWidth =
-      this._prevChipPad =
-      this._prevContainerPad =
-      this._prevChipsGap =
-      this._prevChipGap =
-      this._prevRowCols =
-      this._prevChipAlign =
-      this._prevConfigSig =
-      this._prevGrouped =
-      this._prevVisKey =
-      this._lastFreeSig =
-      this._prevCardPadding =
-      this._prevCardPadParsed =
-      this._prevBottomFS =
-      this._prevChipNameFS =
-      this._prevChipIconWidth =
-      this._prevChipIconPad =
-      this._prevImageOffset =
-      this._prevContainerBgColor =
-      this._prevChipTextGap =
-        null;
-    this._nativeIconCache = null;
-    this._prevHadVertVis = false;
-    this._area2Cache = {};
+    this._celestialSize = Math.max(parseInt(config.celestial_size, 10) || 0, 0) || null;
+    this._mountCustomCards(config);
+    this._lastSnapshot = null;
     this._syncFc();
     const preset =
       PERF_PRESETS[config.perf_mode] || PERF_PRESETS[CONFIG_DEFAULTS.perf_mode];
@@ -796,247 +756,163 @@ class AtmosphericWeatherCard extends HTMLElement {
     // Apply the new options right away instead of at the next state change.
     if (this._hass) this.hass = this._hass;
   }
+  _applyHeight({ card_square: square, card_height, card_stack_order: order }) {
+    const { style } = this;
+    if (order === undefined) style.removeProperty("--awc-stack-order");
+    else style.setProperty("--awc-stack-order", order);
+    const fixed = cssSize(card_height) || "200px";
+    // "auto" fills the height the dashboard gives the card.
+    const fills = fixed.toLowerCase() === "auto";
+    style.height = square ? "auto" : fills ? "100%" : fixed;
+    style.minHeight = square || fills ? "0" : fixed;
+    style.aspectRatio = square ? "1 / 1" : "auto";
+  }
+  // The house picture: its size and its spot in the card.
+  _placeImage(config) {
+    const slot = this._elements && this._elements.imageSlot;
+    if (!slot) return;
+    const scale = config.image_scale ?? 100;
+    const [v, h] = anchorSides(lowerText(config.image_alignment || CONFIG_DEFAULTS.image_alignment));
+    // image_max_width: the most of the card width the picture may take. The
+    // whole picture shrinks (height follows its shape), so it keeps its spot.
+    const maxWidth = imageMaxWidth(config.image_max_width);
+    const maxW = maxWidth.endsWith("%") ? `${parseFloat(maxWidth)}cqw` : maxWidth;
+    slot.style.height = maxW
+      ? `min(${scale}%, calc(${maxW} / var(--_awc-img-ar, 0.0001)))`
+      : `${scale}%`;
+    slot.style.maxWidth = maxWidth;
+    slot.style.setProperty("--_awc-img-pos", maxWidth ? `${h === "left" ? "left" : h === "center" ? "center" : "right"} bottom` : "");
+    // image_x / image_y move the picture from its spot; % is of the card.
+    const ox = cssLength(config.image_x);
+    const oy = cssLength(config.image_y);
+    slot.style.top = slot.style.bottom = slot.style.left = slot.style.right = "auto";
+    const t = [];
+    if (h === "left") slot.style.left = `calc(${PAD_X} + (${ox}))`;
+    else if (h === "center") {
+      slot.style.left = `calc(50% + (${ox}))`;
+      t.push("translateX(-50%)");
+    } else slot.style.right = `calc(${PAD_X} - (${ox}))`;
+    // Positive image_y moves away from the edge the picture sits at.
+    if (v === "top") slot.style.top = `calc(${PAD_Y} + (${oy}))`;
+    else if (v === "center") {
+      slot.style.top = `calc(50% + (${oy}))`;
+      t.push("translateY(-50%)");
+    } else slot.style.bottom = `calc(${PAD_Y} + (${oy}))`;
+    slot.style.transform = t.join(" ");
+  }
+  // Home Assistant cards embedded in this one (custom_cards).
+  _mountCustomCards(config) {
+    this._customCardElements = [];
+    const box = this._elements && this._elements.customCardsWrapper;
+    if (!box) return;
+    box.replaceChildren();
+    box.classList.remove(...(this._ownBoxClasses || []));
+    this._ownBoxClasses = optionText(config.custom_cards_css_class).split(/\s+/).filter(Boolean);
+    box.classList.add(...this._ownBoxClasses);
+    const cards = (Array.isArray(config.custom_cards) ? config.custom_cards : []).filter((c) => c && c.type);
+    // Home Assistant provides loadCardHelpers; without it (another frontend)
+    // the embedded cards stay empty instead of breaking the whole card.
+    const canBuild = cards.length > 0 && typeof window.loadCardHelpers === "function";
+    box.classList.toggle("has-cards", canBuild);
+    if (!canBuild) return;
+    const build = (helpers) => {
+      // The config changed while the helpers were loading: too late for these.
+      if (this._config !== config) return;
+      for (const card of cards) {
+        const el = helpers.createCardElement(card);
+        if (card.custom_width) Object.assign(el.style, { flex: "none", width: card.custom_width });
+        if (card.custom_height !== undefined) el.style.height = cssSize(card.custom_height);
+        if (this._hass) el.hass = this._hass;
+        this._customCardElements.push(el);
+        box.append(el);
+      }
+    };
+    window.loadCardHelpers().then(build, () => {});
+  }
   set hass(hass) {
     if (!hass || !this._config) return;
     this._hass = hass;
-    if (this._customCardElements.length > 0) {
-      for (const child of this._customCardElements) child.hass = hass;
-    }
+    for (const el of this._customCardElements) el.hass = hass;
+    // Home Assistant calls this for every change in the whole house. Its state
+    // objects are replaced when they change, so comparing the ones the card
+    // reads is enough to see that nothing here is affected.
+    const refs = this._watchedEntities().map((id) => hass.states[id]);
+    const sysDark = hass.themes && hass.themes.darkMode;
+    refs.push(sysDark, this._visNeeds && this._visNeeds.users ? hass.user : null);
+    const before = this._seenRefs || [];
+    const same = refs.length === before.length && refs.every((ref, i) => ref === before[i]);
+    if (same && this._lastSnapshot) return;
+    this._seenRefs = refs;
+
     const cfg = this._config;
-    const wObj =
-      (cfg.weather_entity && hass.states[cfg.weather_entity]) || null;
-    const sunObj = cfg.sun_entity ? hass.states[cfg.sun_entity] : null;
-    const moonObj = cfg.moon_phase_entity
-      ? hass.states[cfg.moon_phase_entity]
-      : null;
-    const themeObj = cfg.theme_entity ? hass.states[cfg.theme_entity] : null;
-    const imageRules = this._imageRules || [];
-    const ruleObjs = imageRules.map((r) => hass.states[r.entity] || null);
-    const precipObj = cfg.precipitation_entity
-      ? hass.states[cfg.precipitation_entity]
-      : null;
+    const entity = (id) => (id && hass.states[id]) || null;
+    const sunEntity = entity(cfg.sun_entity);
+    const moonEntity = entity(cfg.moon_phase_entity);
+    const themeEntity = entity(cfg.theme_entity);
+    const precipEntity = entity(cfg.precipitation_entity);
+    const weather = entity(cfg.weather_entity) || NO_WEATHER;
     // Readings of your own sensors, by the weather attribute they replace.
     const readings = {};
-    for (const [opt, attr] of Object.entries(SENSOR_OPTIONS))
-      if (cfg[opt]) readings[attr] = hass.states[cfg[opt]] || null;
-    const sensorObjs = Object.values(readings);
-    if (this._lastSnapshot) {
-      let changed =
-        wObj !== this._refW ||
-        sensorObjs.length !== (this._refSensors || []).length ||
-        sensorObjs.some((o, i) => o !== this._refSensors[i]) ||
-        sunObj !== this._refSun ||
-        moonObj !== this._refMoon ||
-        themeObj !== this._refTheme ||
-        ruleObjs.length !== (this._refImageRules || []).length ||
-        ruleObjs.some((o, i) => o !== this._refImageRules[i]) ||
-        precipObj !== this._refPrecip ||
-        (hass.themes && hass.themes.darkMode) !== this._refSysDark;
-      if (!changed) {
-        for (const s of this._chips) {
-          if (
-            s.entity &&
-            hass.states[s.entity] !==
-              (this._refChipEnts ? this._refChipEnts.get(s.entity) : undefined)
-          ) {
-            changed = true;
-            break;
-          }
-          if (
-            s.name_sensor &&
-            hass.states[s.name_sensor] !==
-              (this._refChipEnts
-                ? this._refChipEnts.get(s.name_sensor)
-                : undefined)
-          ) {
-            changed = true;
-            break;
-          }
-          if (
-            s.sub_value_entity &&
-            hass.states[s.sub_value_entity] !==
-              (this._refChipEnts
-                ? this._refChipEnts.get(s.sub_value_entity)
-                : undefined)
-          ) {
-            changed = true;
-            break;
-          }
-        }
-      }
-      if (!changed && this._visNeeds && this._refVisEnts) {
-        for (const [id, obj] of this._refVisEnts)
-          if (hass.states[id] !== obj) {
-            changed = true;
-            break;
-          }
-      }
-      if (!changed && this._visNeeds && this._visNeeds.users && hass.user !== this._refUser)
-        changed = true;
-      if (!changed) return;
-    }
-    this._refW = wObj;
-    this._refSun = sunObj;
-    this._refMoon = moonObj;
-    this._refTheme = themeObj;
-    this._refImageRules = ruleObjs;
-    this._refPrecip = precipObj;
-    this._refSensors = sensorObjs;
-    this._refSysDark = hass.themes && hass.themes.darkMode;
-    const refs = new Map();
-    for (const s of this._chips) {
-      if (s.entity) refs.set(s.entity, hass.states[s.entity]);
-      if (s.name_sensor) refs.set(s.name_sensor, hass.states[s.name_sensor]);
-      if (s.sub_value_entity)
-        refs.set(s.sub_value_entity, hass.states[s.sub_value_entity]);
-    }
-    this._refChipEnts = refs;
-    const visRefs = new Map();
-    if (this._visNeeds)
-      for (const id of this._visNeeds.entities) visRefs.set(id, hass.states[id]);
-    this._refVisEnts = visRefs;
-    this._refUser = hass.user;
+    for (const [option, attribute] of Object.entries(SENSOR_OPTIONS))
+      if (cfg[option]) readings[attribute] = entity(cfg[option]);
+    const attributes = Object.keys(readings).length
+      ? mergeWeatherSensors(weather.attributes, readings)
+      : weather.attributes || {};
+    // Live chips that show the wind speed next to the direction read it too.
+    this._sceneAttrs = attributes;
     // Chips whose visibility conditions fail are left out.
     this._chipVis = this._chipVisibility(hass);
-    if (
-      this._moonRotationRad === undefined &&
-      (hass.config && hass.config.latitude) !== undefined
-    ) {
-      this._moonRotationRad = (51 - hass.config.latitude) * (Math.PI / 180);
-    }
-    const wBase = wObj || FALLBACK_WEATHER;
-    const wEntity = sensorObjs.length
-      ? { ...wBase, attributes: mergeWeatherSensors(wBase.attributes, readings) }
-      : wBase;
-    // Live chips that show the wind speed next to the direction read it too.
-    this._sceneAttrs = wEntity.attributes;
-    const sunEntity = this._config.sun_entity
-      ? hass.states[this._config.sun_entity]
-      : null;
-    const moonEntity = this._config.moon_phase_entity
-      ? hass.states[this._config.moon_phase_entity]
-      : null;
-    const themeEntity = this._config.theme_entity
-      ? hass.states[this._config.theme_entity]
-      : null;
-    const precipEntity = this._config.precipitation_entity
-      ? hass.states[this._config.precipitation_entity]
-      : null;
-    const botSig = this._chips
-      .map((s, i) => {
-        if (!s.entity) return "";
-        if (this._chipVis[i] === false) return "hidden";
-        if (s.forecast) {
-          const t = s.forecast === "hourly" ? "hourly" : "daily";
-          const fd = this._fcData.get(`${s.entity}|${t}`);
-          return `fc:${s.entity}|${t}:${s.forecast_offset || 0}:${s.attribute || ""}:${(fd && fd.fp) || ""}`;
-        }
-        const e = hass.states[s.entity];
-        let sig;
-        if (!e) sig = "|";
-        else if (s.attribute)
-          sig = `${e.attributes[s.attribute] != null ? e.attributes[s.attribute] : ""}|${e.attributes[`${s.attribute}_unit`] != null ? e.attributes[`${s.attribute}_unit`] : ""}`;
-        else sig = `${e.state}|${e.attributes.unit_of_measurement || ""}`;
-        if (s.name_sensor) {
-          const ns = hass.states[s.name_sensor];
-          if (ns)
-            sig += `|ns:${s.name_attribute ? (ns.attributes[s.name_attribute] != null ? ns.attributes[s.name_attribute] : "") : ns.state}`;
-        }
-        if (s.sub_value_entity) {
-          const sv = hass.states[s.sub_value_entity];
-          if (sv)
-            sig += `|sv:${s.sub_value_attribute ? (sv.attributes[s.sub_value_attribute] != null ? sv.attributes[s.sub_value_attribute] : "") : sv.state}`;
-        }
-        return sig;
-      })
-      .join("||");
-    const sysDark = hass.themes && hass.themes.darkMode,
-      lang = (hass.locale && hass.locale.language) || "en";
-    const snapshot = {
-      weather: (wEntity && wEntity.state) || "",
-      temp:
-        wEntity && wEntity.attributes && wEntity.attributes.temperature != null
-          ? wEntity.attributes.temperature
-          : "",
-      windSpeed:
-        wEntity && wEntity.attributes && wEntity.attributes.wind_speed != null
-          ? wEntity.attributes.wind_speed
-          : "",
-      windUnit:
-        (wEntity && wEntity.attributes && wEntity.attributes.wind_speed_unit) ||
-        "",
-      windBearing:
-        wEntity && wEntity.attributes && wEntity.attributes.wind_bearing != null
-          ? wEntity.attributes.wind_bearing
-          : "",
-      sun: (sunEntity && sunEntity.state) || "",
-      sunElev:
-        sunEntity &&
-        sunEntity.attributes &&
-        sunEntity.attributes.elevation != null
-          ? sunEntity.attributes.elevation
-          : "",
-      moon: (moonEntity && moonEntity.state) || "",
-      theme: (themeEntity && themeEntity.state) || "",
-      status: imageRules
-        .map((r, i) => imageRuleValue(r, ruleObjs[i]))
-        .join("|"),
-      botSig,
-      sysDark: !!sysDark,
-      lang,
-      atmo:
-        (wEntity && wEntity.attributes
-          ? atmoSignature(wEntity.attributes)
-          : "") +
-        "|" +
-        (precipEntity ? precipEntity.state : ""),
+    const { latitude } = hass.config || {};
+    if (latitude !== undefined) this._moonRotationRad ??= (Math.PI / 180) * (51 - latitude);
+
+    // A state object also changes with values the card never shows. The card
+    // draws again only when one of the values below is a new one.
+    const lang = (hass.locale && hass.locale.language) || "en";
+    const chipValue = ([id, attribute]) => {
+      const { state, attributes: a = {} } = entity(id) || {};
+      return attribute ? [a[attribute], a[`${attribute}_unit`]] : [state, a.unit_of_measurement, a.temperature];
     };
-    if (
-      this._lastSnapshot &&
-      !this._hasSnapshotChanged(this._lastSnapshot, snapshot)
-    )
-      return;
+    const snapshot = {
+      weather: weather.state || "",
+      temp: attributes.temperature ?? "",
+      key: JSON.stringify([
+        weather.state,
+        attributes.temperature,
+        [attributes.wind_speed, attributes.wind_speed_unit, attributes.wind_bearing],
+        atmoSignature(attributes),
+        precipEntity && precipEntity.state,
+        sunEntity && [sunEntity.state, (sunEntity.attributes || {}).elevation],
+        moonEntity && moonEntity.state,
+        themeEntity && themeEntity.state,
+        (this._imageRules || []).map((rule) => imageRuleValue(rule, entity(rule.entity))),
+        this._chips.map((chip, i) => this._chipVis[i] && chipSources(chip).map(chipValue)),
+        !!sysDark,
+        lang,
+      ]),
+    };
+    if (this._lastSnapshot && this._lastSnapshot.key === snapshot.key) return;
     this._lastSnapshot = snapshot;
-    if (this._elements && this._elements.root)
-      this._elements.root.classList.toggle(
-        "full-width",
-        this._config.card_full_width === true,
-      );
-    if (!wEntity) return;
+
+    if (this._elements) this._elements.root.classList.toggle("full-width", cfg.card_full_width === true);
     this._updateMoonPhase(moonEntity);
-    const axes = this._resolveAxes(sunEntity, themeEntity, sysDark),
-      isTimeNight = axes.isTimeNight,
-      isThemeDark = axes.isThemeDark;
-    const hasNightChanged =
-      this._isTimeNight !== isTimeNight || this._isThemeDark !== isThemeDark;
+    const { isTimeNight, isThemeDark, isImageNight } = this._resolveAxes(sunEntity, themeEntity, sysDark);
+    const hasNightChanged = this._isTimeNight !== isTimeNight || this._isThemeDark !== isThemeDark;
     this._isTimeNight = isTimeNight;
     this._isThemeDark = isThemeDark;
-    let weatherState = (wEntity.state || "default").toLowerCase();
-    if (isTimeNight && weatherState === "sunny") weatherState = "clear-night";
-    if (!isTimeNight && weatherState === "clear-night") weatherState = "sunny";
-    let newParams = {
-      ...(WEATHER_MAP[weatherState] || WEATHER_MAP["default"]),
-    };
-    if (
-      isTimeNight &&
-      (weatherState === "sunny" || weatherState === "clear-night")
-    ) {
-      newParams.type = "stars";
-      newParams.count = 280;
-    }
+    // Weather services say "sunny" at night too, and the other way round.
+    let weatherState = (weather.state || "default").toLowerCase();
+    if (weatherState === "sunny" || weatherState === "clear-night")
+      weatherState = isTimeNight ? "clear-night" : "sunny";
     // Measured weather data refines the scene and drives the sky light.
-    const weatherData = readWeatherData(wEntity.attributes, precipEntity);
+    const weatherData = readWeatherData(attributes, precipEntity);
     // "Cloud amount from data" off keeps the fixed clouds of the weather state;
     // the sky light still knows the real cover (no sun rays under a closed deck).
     const sceneData =
       this._fx && !this._fx.cloudCoverage
         ? { ...weatherData, coverage: null }
         : weatherData;
-    newParams = adjustParams(newParams, sceneData);
-    const sunElev =
-      sunEntity && sunEntity.attributes
-        ? parseFloat(sunEntity.attributes.elevation)
-        : NaN;
+    const newParams = adjustParams({ ...(WEATHER_MAP[weatherState] || WEATHER_MAP["default"]) }, sceneData);
+    const sunElev = parseFloat(((sunEntity && sunEntity.attributes) || {}).elevation);
     this._atmo = computeAtmosphere(weatherData, {
       state: weatherState,
       isTimeNight,
@@ -1061,75 +937,69 @@ class AtmosphericWeatherCard extends HTMLElement {
       weatherState,
       newParams.atmosphere,
     );
-    this._updateTextElements(hass, wEntity, lang, weatherState);
-    const windSpeedRaw = this._getEntityAttribute(wEntity, "wind_speed", 0);
-    const windSpeed =
-      typeof windSpeedRaw === "number"
-        ? windSpeedRaw
-        : parseFloat(windSpeedRaw) || 0;
-    this._windKmh = windSpeedKmh(
-      windSpeed,
-      wEntity && wEntity.attributes && wEntity.attributes.wind_speed_unit,
-    );
+    this._updateTextElements(hass, lang, weatherState);
+    const windSpeed = parseFloat(attributes.wind_speed) || 0;
+    this._windKmh = windSpeedKmh(windSpeed, attributes.wind_speed_unit);
     // Drift of clouds and slant of rain, in km/h whatever the unit: 10 km/h
     // per step, at most 2.
     this._windSpeed = Math.min(Math.max(this._windKmh / 10, 0), 2);
-    const bearing = parseFloat(
-      this._getEntityAttribute(wEntity, "wind_bearing", NaN),
-    );
+    const bearing = parseFloat(attributes.wind_bearing);
     // Where the wind comes from; without a value it blows left to right.
     this._windBearing = Number.isFinite(bearing) ? bearing : 270;
     this._updateWindCompass(hass, {
       bearing: Number.isFinite(bearing) ? bearing : null,
       speed: windSpeed,
-      unit:
-        (wEntity && wEntity.attributes && wEntity.attributes.wind_speed_unit) ||
-        "",
+      unit: attributes.wind_speed_unit || "",
     });
-    const imageNight = axes.isImageNight;
-    this._updateImage(hass, imageNight, weatherState);
+    this._updateImage(hass, isImageNight, weatherState);
     // Golden hour: warm glow + ambient wash (after base styles are set)
     this._applyGoldenHour(sunEntity || hass.states["sun.sun"], newParams);
-    if (!this._hasReceivedFirstHass) {
-      this._hasReceivedFirstHass = true;
-      this._renderGate.hasFirstHass = true;
-      this._lastState = weatherState;
-      this._params = newParams;
-      this._stateInitialized = true;
-      this._buildRenderState();
-      this._syncFc();
-      this._tryInitialize();
+    if (this._hasReceivedFirstHass) {
+      this._handleWeatherChange(weatherState, newParams, hasNightChanged);
       return;
     }
-    this._handleWeatherChange(weatherState, newParams, hasNightChanged);
+    // The first data: the scene starts with this weather, nothing blends.
+    this._hasReceivedFirstHass = this._stateInitialized = true;
+    this._renderGate.hasFirstHass = true;
+    this._params = newParams;
+    this._lastState = weatherState;
+    this._buildRenderState();
+    this._syncFc();
+    this._tryInitialize();
+  }
+  // Every entity whose state can change what the card shows.
+  _watchedEntities() {
+    const cfg = this._config;
+    const last = this._watched;
+    if (last && last.cfg === cfg && last.chips === this._chips) return last.ids;
+    const options = ["weather_entity", "sun_entity", "moon_phase_entity", "theme_entity", "precipitation_entity"];
+    const ids = new Set([...options, ...Object.keys(SENSOR_OPTIONS)].map((option) => cfg[option]));
+    for (const rule of this._imageRules || []) ids.add(rule.entity);
+    for (const [id] of this._chips.flatMap(chipSources)) ids.add(id);
+    if (this._visNeeds) for (const id of this._visNeeds.entities) ids.add(id);
+    ids.delete(undefined);
+    this._watched = { cfg, chips: this._chips, ids: [...ids] };
+    return this._watched.ids;
   }
   static async getConfigElement() {
-    if (!customElements.get("atmo-weather-card-editor")) {
-      const editorUrl = new URL(
-        "./atmo-weather-card-editor.js",
-        import.meta.url,
-      );
+    const tag = "atmo-weather-card-editor";
+    if (!customElements.get(tag)) {
+      const editorUrl = new URL(`./${tag}.js`, import.meta.url);
       editorUrl.searchParams.set("v", EDITOR_HASH);
       await import(editorUrl.href);
     }
-    return document.createElement("atmo-weather-card-editor");
+    return document.createElement(tag);
   }
   static getStubConfig(hass) {
-    const weatherEntity = hass
-      ? Object.keys(hass.states).find((e) => e.startsWith("weather.")) || ""
-      : "";
-    return stubConfig(weatherEntity, hass, "standard");
+    const ids = hass ? Object.keys(hass.states) : [];
+    return stubConfig(ids.find((id) => id.startsWith("weather.")) || "", hass, "standard");
   }
   getCardSize() {
     return 4;
   }
+  // Twelve columns are the whole width of a section.
   getGridOptions() {
-    return {
-      columns: 12,
-      rows: "auto",
-      min_columns: 2,
-      min_rows: 2,
-    };
+    return { min_rows: 2, min_columns: 2, rows: "auto", columns: 12 };
   }
   // CONFIGURATION HELPERS
   _chipVisibility(hass) {
@@ -1237,24 +1107,22 @@ class AtmosphericWeatherCard extends HTMLElement {
     return { isTimeNight, isThemeDark, isImageNight };
   }
   // ENTITY & STATE HELPERS
-  _getEntityState(hass, entityId, defaultValue = null) {
-    if (!hass || !entityId) return defaultValue;
-    const entity = hass.states[entityId];
-    if (!entity) {
-      this._trackEntityError(entityId, "not_found");
-      return defaultValue;
+  // The entity while it has something to say. Problems go to the console, at
+  // most one a minute, so a missing sensor does not flood the log.
+  _usableEntity(hass, id) {
+    if (!hass || !id) return null;
+    const entity = hass.states[id];
+    const problem = !entity
+      ? "not_found"
+      : ["unavailable", "unknown"].includes(entity.state)
+        ? entity.state
+        : "";
+    if (problem) {
+      this._reportEntity(id, problem);
+      return null;
     }
-    if (entity.state === "unavailable" || entity.state === "unknown") {
-      this._trackEntityError(entityId, entity.state);
-      return defaultValue;
-    }
-    this._entityErrors.delete(entityId);
+    this._entityErrors.delete(id);
     return entity;
-  }
-  _getEntityAttribute(entity, attribute, defaultValue = null) {
-    if (!entity || !entity.attributes) return defaultValue;
-    const value = entity.attributes[attribute];
-    return value !== undefined && value !== null ? value : defaultValue;
   }
   // A moon sensor wins; without one, or while it reports nothing useful, the
   // card works out the phase from today's date.
@@ -1296,311 +1164,140 @@ class AtmosphericWeatherCard extends HTMLElement {
       : 0;
     const shadow = up ? Math.min(3, 1 / Math.tan((elev * Math.PI) / 180)) : 0;
     const fmt = (v) => (known ? v.toFixed(3) : "");
-    this._cssVar(this, "--awc-sun-x", fmt(Math.sin(az)), "_prevSunX");
-    this._cssVar(this, "--awc-sun-y", fmt(Math.cos(az)), "_prevSunY");
-    this._cssVar(this, "--awc-sun-elevation", known ? elev.toFixed(1) : "", "_prevSunElev");
-    this._cssVar(this, "--awc-sun-shadow", fmt(shadow), "_prevSunShadow");
-    this._cssVar(this, "--awc-sun-light", fmt(light), "_prevSunLight");
+    this._cssVar(this, "--awc-sun-x", fmt(Math.sin(az)));
+    this._cssVar(this, "--awc-sun-y", fmt(Math.cos(az)));
+    this._cssVar(this, "--awc-sun-elevation", known ? elev.toFixed(1) : "");
+    this._cssVar(this, "--awc-sun-shadow", fmt(shadow));
+    this._cssVar(this, "--awc-sun-light", fmt(light));
     if (this.dataset.condition !== weatherState)
       this.dataset.condition = weatherState;
     const daytime = this._isTimeNight ? "night" : "day";
     if (this.dataset.daytime !== daytime) this.dataset.daytime = daytime;
   }
-  _trackEntityError(entityId, errorType) {
-    const now = Date.now(),
-      existing = this._entityErrors.get(entityId);
-    if (!existing || existing.type !== errorType) {
-      this._entityErrors.set(entityId, { type: errorType, since: now });
-      if (now - this._lastErrorLog > 60000) {
-        console.warn(`ATMO-WEATHER-CARD: Entity "${entityId}" is ${errorType}`);
-        this._lastErrorLog = now;
-      }
-    }
+  _reportEntity(id, problem) {
+    if (this._entityErrors.get(id) === problem) return;
+    this._entityErrors.set(id, problem);
+    const now = Date.now();
+    if (now - this._lastErrorLog <= 60000) return;
+    this._lastErrorLog = now;
+    console.warn(`ATMO-WEATHER-CARD: Entity "${id}" is ${problem}`);
   }
-  _resolveSensorValue(hass, entityId, attribute, dateFormat) {
-    let value,
-      haFormatted = false,
-      rawNumeric = null;
-    const sensor = hass.states[entityId];
-    if (!sensor) {
-      value = "N/A";
-    } else if (attribute) {
-      const raw = sensor.attributes[attribute];
-      if (raw === undefined || raw === null) {
-        value = "N/A";
-      } else {
-        value = hass.formatEntityAttributeValue(sensor, attribute);
-        haFormatted = true;
-        rawNumeric = raw;
-      }
-    } else {
-      value = hass.formatEntityState(sensor);
-      haFormatted = true;
-      rawNumeric = sensor.state;
-    }
-    let formatted = value;
-    const isoSource = attribute
-      ? sensor && sensor.attributes && sensor.attributes[attribute]
-      : sensor && sensor.state;
-    if (
-      typeof isoSource === "string" &&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(isoSource)
-    ) {
-      const d = new Date(isoSource);
-      if (!isNaN(d) && hasDateCodes(dateFormat)) {
-        formatted = formatDateCodes(
-          d,
-          dateFormat,
-          (hass.locale && hass.locale.language) || undefined,
-        );
-        haFormatted = true;
-      } else if (!isNaN(d)) {
-        const locale = (hass.locale && hass.locale.language) || undefined;
-        const now = new Date();
-        const todayStart = new Date(
-          now.getFullYear(),
-          now.getMonth(),
-          now.getDate(),
-        );
-        const targetStart = new Date(
-          d.getFullYear(),
-          d.getMonth(),
-          d.getDate(),
-        );
-        const dayDiff = Math.round((targetStart - todayStart) / 86400000);
-        const timePart = d.toLocaleTimeString(locale, {
-          hour: "numeric",
-          minute: "2-digit",
-          ...timeFormatOptions(hass.locale),
-        });
-        if (dayDiff === 0) {
-          formatted = timePart;
-        } else if (dayDiff >= -1 && dayDiff <= 6) {
-          formatted = `${d.toLocaleDateString(locale, { weekday: "short" })}, ${timePart}`;
-        } else {
-          formatted = d.toLocaleDateString(locale, {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-          });
-        }
-        haFormatted = true;
-      }
-    }
-    return { formatted, unit: "", sensor, haFormatted, rawNumeric };
-  }
-  _resolveChipValueFormatted(
-    chip,
-    lang,
-    rawValue,
-    fallbackFormatted,
-    haFormatted = false,
-  ) {
-    if (rawValue === null || rawValue === undefined) return fallbackFormatted;
-    const isNumeric =
-      rawValue !== "" && !isNaN(parseFloat(rawValue)) && isFinite(rawValue);
-    if (!isNumeric) return fallbackFormatted;
-    const precisionRaw = chip && chip.value_precision;
-    if (precisionRaw !== undefined && precisionRaw !== null) {
-      const parsed = parseInt(precisionRaw, 10);
-      if (Number.isFinite(parsed)) {
-        const precision = Math.max(0, Math.min(2, parsed));
-        const fmt = this._getFixedPrecisionFmt(lang, precision);
-        if (fmt) return fmt.format(rawValue);
-      }
-    }
-    if (haFormatted) return fallbackFormatted;
-    if (this._numFmt) return this._numFmt.format(rawValue);
-    return String(rawValue);
-  }
-  _getFixedPrecisionFmt(lang, precision) {
-    const key = `${lang}|${precision}`;
-    if (
-      (this._fixedPrecisionFmtCache && this._fixedPrecisionFmtCache[0]) === key
-    )
-      return this._fixedPrecisionFmtCache[1];
-    const fmt = new Intl.NumberFormat(lang, {
-      minimumFractionDigits: precision,
-      maximumFractionDigits: precision,
-    });
-    this._fixedPrecisionFmtCache = [key, fmt];
-    return fmt;
-  }
-  // FORECAST DATA LAYER
-  _syncFc() {
-    if (!(this._hass && this._hass.connection)) return;
-    const needed = new Set();
-    for (const c of this._chips)
-      if (c.forecast && c.entity)
-        needed.add(
-          `${c.entity}|${c.forecast === "hourly" ? "hourly" : "daily"}`,
-        );
-    for (const [k, unsub] of this._fcSubs)
-      if (!needed.has(k)) {
-        unsub();
-        this._fcSubs.delete(k);
-        this._fcData.delete(k);
-        _fcCache.delete(k);
-      }
-    for (const k of needed) if (!this._fcSubs.has(k)) this._startFcSub(k);
-  }
-  _startFcSub(key) {
-    const [entity, type] = key.split("|"),
-      hass = this._hass;
-    if (!(hass && hass.connection)) return;
-    const isStillNeeded = () =>
-      this.isConnected &&
-      this._chips.some(
-        (c) =>
-          c.forecast &&
-          c.entity === entity &&
-          (c.forecast === "hourly" ? "hourly" : "daily") === type,
-      );
-    hass.connection
-      .subscribeMessage(
-        (msg) =>
-          this._onFcData(
-            key,
-            msg.forecast != null ? msg.forecast : [],
-            type === "daily",
-          ),
-        {
-          type: "weather/subscribe_forecast",
-          forecast_type: type,
-          entity_id: entity,
-        },
-      )
-      .then((unsub) => {
-        if (!this._fcSubs.has(key) && !isStillNeeded()) {
-          unsub();
-          return;
-        }
-        this._fcSubs.set(key, unsub);
-      })
-      .catch(() => {
-        if (isStillNeeded()) this._onFcData(key, [], type === "daily");
-      });
-  }
-  _onFcData(key, raw, daily) {
-    const processed = fcFilterPast(raw, daily),
-      fp = fcFingerprint(processed);
-    const _existing = this._fcData.get(key);
-    if (_existing && _existing.fp === fp) return;
-    const entry = { processed, fp };
-    this._fcData.set(key, entry);
-    _fcCache.set(key, entry);
-    this._lastSnapshot = null;
-    // Forecast data arrives between state changes, so render it right away.
-    if (this._hass) this.hass = this._hass;
-  }
-  _resolveFcValue(hass, chip, lang) {
-    const type = chip.forecast === "hourly" ? "hourly" : "daily",
-      offset = Math.max(0, parseInt(chip.forecast_offset, 10) || 0);
-    const _fcEntry = this._fcData.get(`${chip.entity}|${type}`);
-    const fc = _fcEntry && _fcEntry.processed;
-    if (!fc)
-      return {
-        formatted: "",
-        unit: "",
-        condition: null,
-        datetime: null,
-        loading: true,
-      };
-    if (!fc.length)
-      return {
-        formatted: forecastUnavailableText(lang),
-        unit: "",
-        condition: null,
-        datetime: null,
-      };
-    const entry = fc[Math.min(offset, fc.length - 1)];
-    const attr = chip.attribute;
-    if (!attr || attr === "condition") {
-      let label = entry.condition || "—";
-      if (entry.condition)
-        label =
-          hass.localize(
-            `component.weather.entity_component._.state.${entry.condition}`,
-          ) || label;
-      return {
-        formatted: label,
-        unit: "",
-        condition: entry.condition,
-        datetime: entry.datetime,
-        entry,
-      };
-    }
-    const raw = entry[attr];
-    if (raw == null)
-      return {
-        formatted: "N/A",
-        unit: "",
-        condition: entry.condition,
-        datetime: entry.datetime,
-        entry,
-      };
-    const _chipState = hass.states[chip.entity];
-    const w = _chipState && _chipState.attributes;
-    const unit =
-      (w && w[`${attr}_unit`]) ||
-      (_FC_UNIT_MAP[attr] && w && w[_FC_UNIT_MAP[attr]]) ||
-      _FC_UNIT_FALLBACK[attr] ||
-      "";
-    let formatted = raw;
-    if (raw !== "" && !isNaN(parseFloat(raw)) && isFinite(raw)) {
-      const precision = chip.forecast_precision;
-      const fmt =
-        precision !== undefined && precision !== null
-          ? this._getPrecisionFmt(lang, precision)
-          : this._numFmt;
-      if (fmt) formatted = fmt.format(raw);
+  // What an entity (or one of its attributes) shows. text: the way Home
+  // Assistant writes it, unit included. raw: the value behind it, null when
+  // there is none.
+  _readEntity(hass, id, attribute, datePattern) {
+    const entity = hass.states[id];
+    const raw = entity && (attribute ? entity.attributes[attribute] : entity.state);
+    if (raw === undefined || raw === null) return { text: "N/A", raw: null };
+    if (typeof raw === "string" && /^\d{4}(-\d\d){2}T\d\d:\d\d/.test(raw)) {
+      const date = new Date(raw);
+      if (!isNaN(date)) return { text: dateTimeText(date, hass.locale, datePattern), raw };
     }
     return {
-      formatted,
-      unit,
-      condition: entry.condition,
-      datetime: entry.datetime,
+      text: attribute ? hass.formatEntityAttributeValue(entity, attribute) : hass.formatEntityState(entity),
+      raw,
+    };
+  }
+  // A live value with the chip's own number of decimals (value_precision, 0 to
+  // 2). Without one, and for anything that is no number, text stays as it is.
+  _withPrecision(chip, lang, raw, text) {
+    const digits = parseInt(chip.value_precision, 10);
+    const value = numeric(raw);
+    if (!Number.isFinite(digits) || !Number.isFinite(value)) return text;
+    const fixed = Math.min(Math.max(digits, 0), 2);
+    return numberText(value, lang, fixed, fixed);
+  }
+  // A forecast value: at most forecast_precision decimals, one without it.
+  _forecastText(chip, lang, raw) {
+    const value = numeric(raw);
+    if (!Number.isFinite(value)) return String(raw);
+    const digits = parseInt(chip.forecast_precision, 10);
+    return numberText(value, lang, Number.isFinite(digits) ? Math.min(Math.max(digits, 0), 20) : 1);
+  }
+  // FORECAST DATA LAYER
+  // Keeps exactly the subscriptions the chips need. Home Assistant sends the
+  // forecast once per subscription and again whenever it changes.
+  _syncFc() {
+    if (!this._hass || !this._hass.connection) return;
+    const wanted = this._wantedForecasts();
+    for (const key of [...this._fcSubs.keys()]) {
+      if (wanted.has(key)) continue;
+      this._stopFcSub(key);
+      this._fcData.delete(key);
+      _fcCache.delete(key);
+    }
+    for (const key of wanted) if (!this._fcSubs.has(key)) this._startFcSub(key);
+  }
+  _wantedForecasts() {
+    return new Set(this._chips.filter((chip) => chip.forecast && chip.entity).map(forecastKey));
+  }
+  _startFcSub(key) {
+    const { connection } = this._hass || {};
+    if (!connection) return;
+    const [entity_id, forecast_type] = key.split("|");
+    const daily = forecast_type === "daily";
+    // The promise is stored at once, so a second call while Home Assistant
+    // still answers does not subscribe twice.
+    const pending = connection.subscribeMessage(
+      ({ forecast }) => this._onFcData(key, forecast || [], daily),
+      { type: "weather/subscribe_forecast", entity_id, forecast_type },
+    );
+    this._fcSubs.set(key, pending);
+    pending.catch(() => {
+      // Refused: the chip says so, and the next change of the config asks again.
+      if (this._fcSubs.get(key) !== pending) return;
+      this._fcSubs.delete(key);
+      if (this.isConnected && this._wantedForecasts().has(key)) this._onFcData(key, [], daily);
+    });
+  }
+  _stopFcSub(key) {
+    const pending = this._fcSubs.get(key);
+    this._fcSubs.delete(key);
+    pending.then((unsubscribe) => unsubscribe()).catch(() => {});
+  }
+  _onFcData(key, raw, daily) {
+    const processed = upcomingForecast(raw, daily);
+    const fp = JSON.stringify(processed);
+    const known = this._fcData.get(key);
+    if (known && known.fp === fp) return;
+    for (const store of [this._fcData, _fcCache]) store.set(key, { processed, fp });
+    // Forecast data arrives between state changes, so render it right away.
+    this._lastSnapshot = null;
+    if (this._hass) this.hass = this._hass;
+  }
+  // The forecast entry a chip shows and its text. No entry while the forecast
+  // is still loading, or when the weather service has none.
+  _readForecast(hass, chip, lang) {
+    const data = this._fcData.get(forecastKey(chip));
+    if (!data) return { text: "", unit: "", entry: null, loading: true };
+    const list = data.processed;
+    if (!list.length) return { text: forecastUnavailableText(lang), unit: "", entry: null };
+    const entry = list[Math.min(forecastOffset(chip), list.length - 1)];
+    const attribute = chip.attribute || "condition";
+    if (attribute === "condition") {
+      const { condition } = entry;
+      const words = condition && hass.localize(`component.weather.entity_component._.state.${condition}`);
+      return { text: words || condition || "—", unit: "", entry };
+    }
+    const raw = entry[attribute];
+    if (raw === undefined || raw === null) return { text: "N/A", unit: "", entry };
+    return {
+      text: this._forecastText(chip, lang, raw),
+      unit: readingUnit(attribute, attributesOf(hass, chip.entity)),
       entry,
     };
   }
-  _getPrecisionFmt(lang, precision) {
-    const key = `${lang}|${precision}`;
-    if ((this._precisionFmtCache && this._precisionFmtCache[0]) === key)
-      return this._precisionFmtCache[1];
-    const fmt = new Intl.NumberFormat(lang, {
-      maximumFractionDigits: precision,
-      minimumFractionDigits: 0,
-    });
-    this._precisionFmtCache = [key, fmt];
-    return fmt;
-  }
-  _cssVar(el, prop, val, key) {
-    if (this[key] === val) return;
-    this[key] = val;
-    if (val) el.style.setProperty(prop, val);
-    else el.style.removeProperty(prop);
-  }
-  _hasSnapshotChanged(prev, next) {
-    return (
-      prev.weather !== next.weather ||
-      prev.temp !== next.temp ||
-      prev.windSpeed !== next.windSpeed ||
-      prev.windUnit !== next.windUnit ||
-      prev.windBearing !== next.windBearing ||
-      prev.sun !== next.sun ||
-      prev.sunElev !== next.sunElev ||
-      prev.moon !== next.moon ||
-      prev.theme !== next.theme ||
-      prev.status !== next.status ||
-      prev.botSig !== next.botSig ||
-      prev.sysDark !== next.sysDark ||
-      prev.lang !== next.lang ||
-      prev.atmo !== next.atmo
-    );
+  // Sets a CSS variable when its value changed; an empty value removes it.
+  _cssVar(el, name, value) {
+    const written = this._written || (this._written = {});
+    if (written[name] === value) return;
+    written[name] = value;
+    if (value) el.style.setProperty(name, value);
+    else el.style.removeProperty(name);
   }
   _calculateStatusImage(hass, isNight) {
     for (const rule of this._imageRules || []) {
-      if (imageRuleMatches(rule, this._getEntityState(hass, rule.entity)))
+      if (imageRuleMatches(rule, this._usableEntity(hass, rule.entity)))
         return isNight ? rule.night : rule.day;
     }
     return null;
@@ -1669,11 +1366,8 @@ class AtmosphericWeatherCard extends HTMLElement {
     else if (isDark) celestialCloudPalette = isStandalone ? "darkDay" : "moon";
     else celestialCloudPalette = p && p.sunCloudWarm ? "warm" : "cool";
     this._sunDiscGrad = this._sunDiscGradR = null;
-    this._haloGrad = this._haloGradR = this._haloGradColor = null;
-    this._sunAuraCache = null;
     this._diffuseGlowCache = null;
-    this._breathGlowCache = null;
-    this._moonCache = this._rainGrad = null;
+    this._moonCache = null;
     this._renderState = {
       isBadWeatherForComets,
       isSevereWeather,
@@ -1874,8 +1568,8 @@ class AtmosphericWeatherCard extends HTMLElement {
       (this._fx && this._fx.goldenHour === false) ||
       (atm !== "clear" && atm !== "fair" && atm !== "exceptional");
     if (inactive) {
-      this._cssVar(root, "--gh-wash", "0", "_prevGhWash");
-      this._cssVar(root, "--ambient-dim", "0", "_prevAmbDim");
+      this._cssVar(root, "--gh-wash", "0");
+      this._cssVar(root, "--ambient-dim", "0");
       return;
     }
     let t = 0;
@@ -1893,20 +1587,18 @@ class AtmosphericWeatherCard extends HTMLElement {
       }
     }
     if (t < 0.01) {
-      root.style.setProperty("--gh-wash", "0");
-      root.style.setProperty("--ambient-dim", "0");
+      this._cssVar(root, "--gh-wash", "0");
+      this._cssVar(root, "--ambient-dim", "0");
       return;
     }
     const i = Math.min(1, t);
     const ghRgb = `255, ${Math.round(250 - 60 * i)}, ${Math.round(240 - 160 * i)}`;
-    this._cssVar(root, "--g-rgb", ghRgb, "_prevGRgb");
-    const baseOp = parseFloat(this._prevGOp || "0.45") || 0.45;
+    this._cssVar(root, "--g-rgb", ghRgb);
+    const baseOp = parseFloat((this._written || {})["--g-op"]) || 0.45;
     this._cssVar(
       root,
       "--g-op",
-      Math.min(0.95, baseOp + 0.25 * i).toFixed(3),
-      "_prevGOp",
-    );
+      Math.min(0.95, baseOp + 0.25 * i).toFixed(3));
     const cw = this._cachedDimensions.width / (this._cachedDimensions.dpr || 1);
     const ch =
       this._cachedDimensions.height / (this._cachedDimensions.dpr || 1);
@@ -1918,12 +1610,10 @@ class AtmosphericWeatherCard extends HTMLElement {
       this._cssVar(
         root,
         "--c-r",
-        `${Math.round(baseR * (1 + 0.8 * i))}px`,
-        "_prevCr",
-      );
+        `${Math.round(baseR * (1 + 0.8 * i))}px`);
     }
-    this._cssVar(root, "--gh-wash", (0.34 * i).toFixed(3), "_prevGhWash");
-    this._cssVar(root, "--ambient-dim", (0.14 * i).toFixed(3), "_prevAmbDim");
+    this._cssVar(root, "--gh-wash", (0.34 * i).toFixed(3));
+    this._cssVar(root, "--ambient-dim", (0.14 * i).toFixed(3));
   }
   _getCelestialPosition(w, h) {
     const mode = this._config.celestial_position;
@@ -1940,7 +1630,7 @@ class AtmosphericWeatherCard extends HTMLElement {
     const align = (
       this._config.celestial_alignment || "top-left"
     ).toLowerCase();
-    const [vSide, hSide] = parseAnchor(align);
+    const [vSide, hSide] = anchorSides(align);
     const ox = parseInt(this._config.celestial_x, 10) || 0;
     const oy = parseInt(this._config.celestial_y, 10) || 0,
       bodyR = this._celestialSize ? this._celestialSize / 2 : 31;
@@ -2153,61 +1843,44 @@ class AtmosphericWeatherCard extends HTMLElement {
   _initDOM() {
     if (this._initialized) return;
     this._initialized = true;
-    if (this._config.card_offset) this.style.margin = this._config.card_offset;
-    const style = document.createElement("style");
-    style.textContent = buildStyles();
-    const root = document.createElement("div");
-    root.id = "card-root";
-    root.innerHTML = `<canvas id="bg-canvas"></canvas><canvas id="mid-canvas"></canvas><div id="image-slot"><img /></div><canvas id="fg-canvas"></canvas><div id="frost"></div><div id="text-scrim"></div><div id="wind-compass" hidden></div><div id="text-wrapper"><div id="chips-group"><div id="chips-row"></div></div><div id="chips-group-2" style="display:none"><div id="chips-row-2"></div></div></div><div id="custom-cards-wrapper"></div>`;
-    // Below the card, outside its rounded corners: rain and snow that fall
-    // out of it (effect_spill).
-    const spill = document.createElement("canvas");
-    spill.id = "spill-canvas";
-    spill.hidden = true;
-    this.shadowRoot.append(style, root, spill);
-    const q = (sel) => root.querySelector(sel);
-    const bg = q("#bg-canvas"),
-      mid = q("#mid-canvas"),
-      fg = q("#fg-canvas");
-    const img = q("#image-slot > img");
-    this._wireImage(img);
-    const chipsRow = q("#chips-row");
-    chipsRow.addEventListener("click", (e) => this._handleChipClick(e));
-    // A scrolling chip row takes the curve along.
-    chipsRow.addEventListener("scroll", () => this._scheduleCurve(), { passive: true });
-    const chipsRow2 = q("#chips-row-2");
-    chipsRow2.addEventListener("click", (e) => this._handleChipClick(e));
-    chipsRow2.addEventListener("scroll", () => this._scheduleCurve(), { passive: true });
+    const { card_offset: offset } = this._config;
+    if (offset) this.style.margin = offset;
+    this.shadowRoot.innerHTML = `<style>${buildStyles()}</style>${CARD_MARKUP}`;
+    const el = (id) => this.shadowRoot.getElementById(id);
     this._elements = {
-      root,
-      bg,
-      mid,
-      fg,
-      img,
-      imageSlot: q("#image-slot"),
-      chipsGroup: q("#chips-group"),
-      chipsRow,
-      chipsGroup2: q("#chips-group-2"),
-      chipsRow2,
-      textWrapper: q("#text-wrapper"),
-      customCardsWrapper: q("#custom-cards-wrapper"),
-      compass: q("#wind-compass"),
-      frost: q("#frost"),
-      spill,
+      root: el("card-root"),
+      bg: el("bg-canvas"),
+      mid: el("mid-canvas"),
+      fg: el("fg-canvas"),
+      spill: el("spill-canvas"),
+      frost: el("frost"),
+      compass: el("wind-compass"),
+      imageSlot: el("image-slot"),
+      img: el("image-slot").firstElementChild,
+      textWrapper: el("text-wrapper"),
+      chipsGroup: el("chips-group"),
+      chipsRow: el("chips-row"),
+      chipsGroup2: el("chips-group-2"),
+      chipsRow2: el("chips-row-2"),
+      customCardsWrapper: el("custom-cards-wrapper"),
     };
-    const ctxOpts = { alpha: true, willReadFrequently: false };
-    const bgCtx = bg.getContext("2d", ctxOpts),
-      midCtx = mid.getContext("2d", ctxOpts),
-      fgCtx = fg.getContext("2d", ctxOpts);
-    if (!bgCtx || !midCtx || !fgCtx) {
-      console.error("ATMO-WEATHER-CARD: Failed to get canvas context");
-      return;
+    this._wireImage(this._elements.img);
+    for (const row of [this._elements.chipsRow, this._elements.chipsRow2]) {
+      row.addEventListener("click", (e) => this._handleChipClick(e));
+      // A scrolling chip row takes the curve along.
+      row.addEventListener("scroll", () => this._scheduleCurve(), { passive: true });
     }
-    bgCtx.imageSmoothingQuality =
-      midCtx.imageSmoothingQuality =
-      fgCtx.imageSmoothingQuality =
-        "high";
-    this._ctxs = { bg: bgCtx, mid: midCtx, fg: fgCtx };
+    const contexts = {};
+    for (const layer of ["bg", "mid", "fg"]) {
+      const ctx = this._elements[layer].getContext("2d", { alpha: true, willReadFrequently: false });
+      if (!ctx) {
+        console.error("ATMO-WEATHER-CARD: Failed to get canvas context");
+        return;
+      }
+      ctx.imageSmoothingQuality = "high";
+      contexts[layer] = ctx;
+    }
+    this._ctxs = contexts;
   }
   // The spill canvas: as wide as the card, SPILL_HEIGHT below it.
   // True when the card crossed the width where the wide layout changes.
@@ -2267,17 +1940,15 @@ class AtmosphericWeatherCard extends HTMLElement {
       const h =
         this._cachedDimensions.height / (this._cachedDimensions.dpr || 1);
       const celestial = this._getCelestialPosition(w, h);
-      this._cssVar(root, "--c-x", `${celestial.x}px`, "_prevCx");
-      this._cssVar(root, "--c-y", `${celestial.y}px`, "_prevCy");
+      this._cssVar(root, "--c-x", `${celestial.x}px`);
+      this._cssVar(root, "--c-y", `${celestial.y}px`);
       if (h > 0) {
         const dx = Math.max(celestial.x, w - celestial.x),
           dy = Math.max(celestial.y, h - celestial.y);
         this._cssVar(
           root,
           "--c-r",
-          `${Math.ceil(Math.sqrt(dx * dx + dy * dy) * 0.3)}px`,
-          "_prevCr",
-        );
+          `${Math.ceil(Math.sqrt(dx * dx + dy * dy) * 0.3)}px`);
       }
     }
     if (this._isTimeNight) {
@@ -2305,8 +1976,8 @@ class AtmosphericWeatherCard extends HTMLElement {
       } else {
         moonRgb = this._isLightBackground ? "218,228,255" : "190,210,255";
       }
-      this._cssVar(root, "--g-rgb", moonRgb, "_prevGRgb");
-      this._cssVar(root, "--g-op", nightOp.toFixed(3), "_prevGOp");
+      this._cssVar(root, "--g-rgb", moonRgb);
+      this._cssVar(root, "--g-op", nightOp.toFixed(3));
     } else {
       const dayWeatherOp = {
         storm: 0.06,
@@ -2337,8 +2008,8 @@ class AtmosphericWeatherCard extends HTMLElement {
         : coolGlow
           ? "240, 245, 255"
           : "255, 248, 232";
-      this._cssVar(root, "--g-rgb", dayRgb, "_prevGRgb");
-      this._cssVar(root, "--g-op", dayOp.toFixed(3), "_prevGOp");
+      this._cssVar(root, "--g-rgb", dayRgb);
+      this._cssVar(root, "--g-op", dayOp.toFixed(3));
     }
     const isDarkScheme = this._isThemeDark;
     root.classList.toggle("scheme-night", isDarkScheme);
@@ -2359,375 +2030,146 @@ class AtmosphericWeatherCard extends HTMLElement {
     const weatherClass = ATMOSPHERE_CSS[atm];
     if (weatherClass) root.classList.add(weatherClass);
   }
+  // The look the options ask for, as CSS variables and classes. Only what
+  // changed since the last time is written.
   _applyConfigStyles() {
     if (!this._elements || !this._elements.chipsRow) return;
     const cfg = this._config;
-    const showText = cfg.card_hide_text !== true;
-    const showBottom = cfg.chip_area_hide !== true;
-    const bgStyle = resolveBackgroundStyle(cfg);
-    const root = this._elements.root;
-    this._cssVar(
-      root,
-      "--awc-bottom-font-size",
-      cfg.chip_text_size || "",
-      "_prevBottomFS",
-    );
-    this._cssVar(
-      root,
-      "--awc-chip-name-font-size",
-      cfg.chip_label_size || "",
-      "_prevChipNameFS",
-    );
-    // A bare number is pixels: "0" alone is fine in CSS, but not inside the
-    // calc() that places the image, where it made the image jump to the
-    // top-left corner (and card_padding: 0 as a number counted as unset).
-    const padRaw = cssLengths(cfg.card_padding);
-    this._cssVar(root, "--awc-card-padding", padRaw, "_prevCardPadding");
-    if (padRaw && this._prevCardPadParsed !== padRaw) {
-      this._prevCardPadParsed = padRaw;
-      const parts = padRaw.split(/\s+/);
-      root.style.setProperty("--_awc-pad-v", parts[0] || "");
-      root.style.setProperty("--_awc-pad-h", parts[1] || parts[0] || "");
-    } else if (!padRaw && this._prevCardPadParsed) {
-      this._prevCardPadParsed = "";
-      root.style.removeProperty("--_awc-pad-v");
-      root.style.removeProperty("--_awc-pad-h");
-    }
-    const configSig = `${showText}|${showBottom}|${bgStyle}`;
-    if (this._prevConfigSig !== configSig) {
-      this._prevConfigSig = configSig;
-      this._elements.textWrapper.style.display = showText ? "" : "none";
-      this._elements.chipsRow.style.display = showBottom ? "" : "none";
-      this._elements.chipsGroup.style.display = showBottom ? "" : "none";
-    }
-    for (const [prop, key, cache] of [
-      ["--awc-chips-padding", "chip_padding", "_prevChipPad"],
-      ["--awc-chip-gap", "chip_gap", "_prevChipGap"],
-      ["--awc-chip-text-gap", "chip_text_gap", "_prevChipTextGap"],
-      ["--awc-icon-size", "chip_icon_size", "_prevChipIconWidth"],
-      ["--awc-icon-padding", "chip_icon_padding", "_prevChipIconPad"],
-    ])
-      this._cssVar(root, prop, (cfg[key] || "").toString().trim(), cache);
-    // The first area keeps its values on the card, as before.
-    this._applyAreaStyles(
-      cfg,
-      this._elements.chipsRow,
-      this._elements.chipsGroup,
-      this,
-      (prop, val, key) => this._cssVar(root, prop, val, key),
-    );
-    // The second area sets its own; an unset value must not fall back to the
-    // first area's value on the card, so it becomes "initial".
-    const c2 = this._area2Cache || (this._area2Cache = {});
-    const cg2 = this._elements.chipsGroup2;
-    this._applyAreaStyles(
-      this._area2Config || areaTwoConfig(cfg),
-      this._elements.chipsRow2,
-      cg2,
-      c2,
-      (prop, val, key) => {
-        if (c2[key] === val) return;
-        c2[key] = val;
-        cg2.style.setProperty(prop, val || "initial");
-      },
-    );
+    const { root, textWrapper } = this._elements;
+    const setVar = (name, value) => this._cssVar(root, name, value);
+    for (const [name, option] of CARD_VARS) setVar(name, varValue(option, cfg[option]));
+    // Bare numbers become pixels: a plain 0 is no length inside the calc()
+    // that places the picture. The calc() needs one value per direction.
+    const padding = cssLengths(cfg.card_padding);
+    const [vertical = "", horizontal = vertical] = padding.split(/\s+/);
+    setVar("--awc-card-padding", padding);
+    setVar("--_awc-pad-v", vertical);
+    setVar("--_awc-pad-h", horizontal);
+    setShown(textWrapper, cfg.card_hide_text !== true);
+    const [first, second] = this._chipAreas();
+    setShown(first.row, cfg.chip_area_hide !== true);
+    this._applyAreaStyles(first, setVar);
+    // The second area sits inside the card and would inherit the variables of
+    // the first one: what it does not set itself becomes "initial".
+    this._applyAreaStyles(second, (name, value) => {
+      if (isNews(second.seen, name, value)) second.group.style.setProperty(name, value || "initial");
+    });
+  }
+  // The two chip areas: their options, their elements and what was applied to
+  // them last (seen).
+  _chipAreas() {
+    const { chipsRow, chipsGroup, chipsRow2, chipsGroup2 } = this._elements;
+    const [seen1, seen2] = this._areaSeen || (this._areaSeen = [{}, {}]);
+    return [
+      { n: 1, cfg: this._config, row: chipsRow, group: chipsGroup, seen: seen1 },
+      { n: 2, cfg: this._area2Config || areaTwoConfig(this._config), row: chipsRow2, group: chipsGroup2, seen: seen2 },
+    ];
   }
   // Layout and look of one chip area. c holds the values set last time (the
   // card itself for the first area), setVar sets a CSS variable.
-  _applyAreaStyles(cfg, bt, cg, c, setVar) {
-    for (const [prop, key, cache] of [
-      ["--awc-row-width", "chip_area_width", "_prevRowWidth"],
-      ["--awc-row-height", "chip_area_height", "_prevRowHeight"],
-      ["--awc-container-padding", "chip_area_padding", "_prevContainerPad"],
-      [
-        "--awc-container-bg-color",
-        "chip_area_background_color",
-        "_prevContainerBgColor",
-      ],
-      ["--awc-bottom-gap", "chip_area_gap", "_prevChipsGap"],
-    ])
-      setVar(prop, (cfg[key] || "").toString().trim(), cache);
-    const cols = parseInt(cfg.chip_area_columns, 10);
-    setVar(
-      "--awc-row-columns",
-      Number.isFinite(cols) && cols > 0 ? String(cols) : "",
-      "_prevRowCols",
-    );
-    const showBottomBg = cfg.chip_area_background === true;
-    const bgStyle = resolveBackgroundStyle(cfg);
-    let rowLayout = (cfg.chip_area_layout || CONFIG_DEFAULTS.chip_area_layout)
-      .toString()
-      .toLowerCase();
-    const isGrouped = cfg.chip_area_grouped === true;
-    if (c._prevRowOverflow !== rowLayout) {
-      c._prevRowOverflow = rowLayout;
-      for (const m of ["horizontal-scroll", "wrap", "grid", "vertical-scroll"])
-        bt.classList.toggle("row-" + m, rowLayout === m);
-      for (const m of ["horizontal-scroll", "wrap", "vertical-scroll"])
-        cg.classList.toggle("has-row-" + m, rowLayout === m);
+  _applyAreaStyles({ cfg, row, group, seen }, setVar) {
+    for (const [name, option] of AREA_VARS) setVar(name, varValue(option, cfg[option]));
+    const columns = parseInt(cfg.chip_area_columns, 10);
+    setVar("--awc-row-columns", columns > 0 ? `${columns}` : "");
+    const layout = lowerText(cfg.chip_area_layout || CONFIG_DEFAULTS.chip_area_layout);
+    if (isNews(seen, "layout", layout)) {
+      setOneClass(row, "row-", AREA_LAYOUTS, layout);
+      // A grid leaves the group as it is.
+      setOneClass(group, "has-row-", AREA_LAYOUTS.filter((name) => name !== "grid"), layout);
     }
-    const visCount = parseInt(cfg.chip_area_scroll_count, 10),
-      hasVis = Number.isFinite(visCount) && visCount > 0;
-    const visKey = `${hasVis}|${visCount}|${rowLayout}`;
-    if (c._prevVisKey !== visKey) {
-      c._prevVisKey = visKey;
-      bt.classList.toggle("has-visible-count", hasVis);
-      if (hasVis) {
-        const gapVal = (cfg.chip_area_gap || "8px").toString().trim() || "8px";
-        bt.style.setProperty(
-          "--awc-chip-basis",
-          `calc((100% - ${visCount - 1} * ${gapVal}) / ${visCount})`,
-        );
-        if (rowLayout === "vertical-scroll") {
-          bt.style.setProperty(
-            "--awc-chip-basis-v",
-            `calc((100% - ${visCount - 1} * ${gapVal}) / ${visCount})`,
-          );
-        } else {
-          bt.style.removeProperty("--awc-chip-basis-v");
-        }
-      } else {
-        bt.style.removeProperty("--awc-chip-basis");
-        bt.style.removeProperty("--awc-chip-basis-v");
-      }
-      if (!hasVis && rowLayout === "vertical-scroll") {
-        requestAnimationFrame(() => this._computeVerticalVisHeight(bt, cfg));
-      } else if (rowLayout !== "vertical-scroll" || hasVis) {
-        bt.style.removeProperty("--awc-row-max-height");
-      }
+    // chip_area_scroll_count: so many chips share the visible part of the row.
+    const visible = Math.max(parseInt(cfg.chip_area_scroll_count, 10) || 0, 0);
+    const gap = cssLengths(cfg.chip_area_gap) || "8px";
+    if (isNews(seen, "visible", `${visible} ${gap} ${layout}`)) {
+      const share = visible ? `calc((100% - ${visible - 1} * ${gap}) / ${visible})` : "";
+      row.classList.toggle("has-visible-count", visible > 0);
+      row.style.setProperty("--awc-chip-basis", share);
+      row.style.setProperty("--awc-chip-basis-v", layout === "vertical-scroll" ? share : "");
     }
-    const hasSeparator = cfg.chip_area_separator === true;
-    const groupedKey = `${isGrouped}|${showBottomBg}|${bgStyle}|${hasSeparator}`;
-    if (c._prevGrouped !== groupedKey) {
-      c._prevGrouped = groupedKey;
-      cg.classList.toggle("grouped", isGrouped);
-      bt.classList.toggle("has-separator", hasSeparator);
-      if (isGrouped && showBottomBg) {
-        cg.classList.add("with-bg");
-        for (const s of ["contrast", "frosted", "theme"])
-          cg.classList.toggle(s, bgStyle === s);
-      } else {
-        cg.classList.remove("with-bg", "contrast", "frosted", "theme");
-      }
+    const grouped = cfg.chip_area_grouped === true;
+    const box = grouped && cfg.chip_area_background === true ? resolveBackgroundStyle(cfg) : "";
+    if (isNews(seen, "box", `${grouped} ${box}`)) {
+      group.classList.toggle("grouped", grouped);
+      group.classList.toggle("with-bg", box !== "");
+      setOneClass(group, "", BACKGROUND_STYLES, box);
     }
-    const fullWidth = cfg.chip_area_full_width === true;
-    if (c._prevFullWidth !== fullWidth) {
-      c._prevFullWidth = fullWidth;
-      bt.classList.toggle("full-width", fullWidth);
-    }
-    const align = (cfg.chip_area_align || CONFIG_DEFAULTS.chip_area_align)
-      .toString()
-      .toLowerCase();
-    if (c._prevChipAlign !== align) {
-      c._prevChipAlign = align;
-      for (const a of ["start", "center", "end", "spread"])
-        bt.classList.toggle(`align-${a}`, align === a);
-    }
+    row.classList.toggle("has-separator", cfg.chip_area_separator === true);
+    row.classList.toggle("full-width", cfg.chip_area_full_width === true);
+    const align = lowerText(cfg.chip_area_align || CONFIG_DEFAULTS.chip_area_align);
+    if (isNews(seen, "align", align)) setOneClass(row, "align-", CHIP_ALIGNS, align);
   }
-  _patchRowChipsIncremental(container, rowChips, c = this) {
-    const nextSigs = rowChips.map((r) => r.sig);
-    const prevSigs = c._lastRowSigs;
-    const canPatch =
-      Array.isArray(prevSigs) &&
-      prevSigs.length === nextSigs.length &&
-      container.children.length === nextSigs.length;
-    if (!canPatch) {
-      container.innerHTML = rowChips.map((r) => r.html).join("");
-      c._lastRowSigs = nextSigs;
-      return true;
-    }
-    let changed = false;
-    for (let i = 0; i < nextSigs.length; i++) {
-      if (prevSigs[i] === nextSigs[i]) continue;
-      const tpl = document.createElement("template");
-      tpl.innerHTML = rowChips[i].html;
-      const nextEl = tpl.content.firstElementChild;
-      const prevEl = container.children[i];
-      if (!nextEl || !prevEl) {
-        container.innerHTML = rowChips.map((r) => r.html).join("");
-        c._lastRowSigs = nextSigs;
-        return true;
-      }
-      container.replaceChild(nextEl, prevEl);
-      changed = true;
-    }
-    c._lastRowSigs = nextSigs;
-    return changed;
+  // Brings a row up to date. Chips that did not change keep their element, so
+  // running text and gauges go on without a jump.
+  _patchRow(row, chips, seen) {
+    const before = seen.sigs || [];
+    const sigs = chips.map((chip) => chip.sig);
+    seen.sigs = sigs;
+    const fresh = (chip) => {
+      const holder = document.createElement("template");
+      holder.innerHTML = chip.html;
+      return holder.content.firstElementChild;
+    };
+    const elements = chips.map((chip, i) => (before[i] === sigs[i] ? null : fresh(chip)));
+    const samePlaces =
+      before.length === sigs.length &&
+      row.children.length === sigs.length &&
+      elements.every((el, i) => el || before[i] === sigs[i]);
+    if (samePlaces) elements.forEach((el, i) => el && row.children[i].replaceWith(el));
+    else row.innerHTML = chips.map((chip) => chip.html).join("");
   }
   // Puts one area's chips into its row. True when the row was rebuilt.
-  _renderAreaRow(a, rowChips) {
-    const { cfg, bt, c } = a;
-    const rowLayout = (cfg.chip_area_layout || CONFIG_DEFAULTS.chip_area_layout)
-      .toString()
-      .toLowerCase();
-    const visCount = parseInt(cfg.chip_area_scroll_count, 10),
-      hasVis = Number.isFinite(visCount) && visCount > 0;
-    const rowSig = rowChips.map((r) => r.sig).join("§");
-    const rowRebuilt = c._lastLocStr !== rowSig;
-    if (rowRebuilt) {
-      c._lastLocStr = rowSig;
-      this._patchRowChipsIncremental(bt, rowChips, c);
-      this._animateRings(bt, a.n === 2 ? "a2" : "");
-      const hasEnhanced = rowChips.some(
-        (r) =>
-          r.html.includes("format-stacked") ||
-          r.html.includes("format-vertical"),
-      );
-      bt.classList.toggle("has-enhanced-child", hasEnhanced);
-      if (!hasVis && rowLayout === "vertical-scroll") {
-        requestAnimationFrame(() => this._computeVerticalVisHeight(bt, cfg));
-      }
-      this._nativeIconCache = null;
-    }
-    if (rowLayout !== "vertical-scroll" || hasVis) {
-      if (c._prevHadVertVis) {
-        bt.style.removeProperty("--awc-row-max-height");
-        c._prevHadVertVis = false;
-      }
-    } else {
-      c._prevHadVertVis = true;
-    }
-    return rowRebuilt;
+  // Puts one area's chips into its row. True when something in it changed.
+  _renderAreaRow({ n, row, seen }, chips) {
+    if (!isNews(seen, "chips", chips.map((chip) => chip.sig).join("§"))) return false;
+    this._patchRow(row, chips, seen);
+    row.classList.toggle("has-enhanced-child", chips.some((chip) => chip.isEnhanced));
+    this._animateGauges(row, `area${n}`);
+    return true;
   }
-  _updateTextElements(hass, wEntity, lang, weatherState = "default") {
-    if (!wEntity) return;
+  // Everything in front of the sky: chips, the temperature curve and the place
+  // of the embedded cards.
+  _updateTextElements(hass, lang, weatherState = "default") {
     if (!this._elements || !this._elements.chipsRow) return;
     this._applyConfigStyles();
     const cfg = this._config;
-    const bt = this._elements.chipsRow;
-    // Each area brings its own background and chip style.
-    const areaArgs = (acfg) => {
-      const raw = (acfg.chip_style || CONFIG_DEFAULTS.chip_style).toLowerCase();
-      return {
-        rowBg: acfg.chip_area_background === true,
-        bgStyle: resolveBackgroundStyle(acfg),
-        chipFormat:
-          raw === "stacked" ? "stacked" : raw === "vertical" ? "vertical" : CONFIG_DEFAULTS.chip_style,
-      };
-    };
-    const areas = [
-      { n: 1, cfg, bt, cg: this._elements.chipsGroup, c: this },
-      {
-        n: 2,
-        cfg: this._area2Config || areaTwoConfig(cfg),
-        bt: this._elements.chipsRow2,
-        cg: this._elements.chipsGroup2,
-        c: this._area2Cache || (this._area2Cache = {}),
-      },
-    ];
-    for (const a of areas) a.args = areaArgs(a.cfg);
-    if (this._numFmtLang !== lang) {
-      this._numFmtLang = lang;
-      this._numFmt = new Intl.NumberFormat(lang, {
-        maximumFractionDigits: 1,
-        minimumFractionDigits: 0,
-      });
-    }
+    const areas = this._chipAreas();
+    const looks = areas.map(({ cfg: own }) => ({
+      filled: own.chip_area_background === true,
+      background: resolveBackgroundStyle(own),
+      format: lowerText(own.chip_style),
+    }));
     // A layout can offer more tiles than it shows (_layoutMax): the first ones
     // with a value fill the places, so a missing value leaves no gap.
-    const shownInGroup = {};
+    const taken = {};
     const rendered = this._chips.map((chip, idx) => {
-      const a = areas[chipArea(chip) - 1].args;
-      const render = (c) =>
-        this._renderChip(c, idx, hass, weatherState, lang, a.rowBg, a.bgStyle, a.chipFormat);
-      const r = render(chip);
+      const { filled, background, format } = looks[chipArea(chip) - 1];
+      const render = (c) => this._renderChip(c, idx, hass, weatherState, lang, filled, background, format);
+      const result = render(chip);
       const group = chip._layoutGroup;
-      if (group && r.html) {
-        shownInGroup[group] = (shownInGroup[group] || 0) + 1;
-        if (shownInGroup[group] > chip._layoutMax) return render({ ...chip, entity: "" });
-      }
-      return r;
+      if (!group || !result.html) return result;
+      taken[group] = (taken[group] || 0) + 1;
+      return taken[group] > chip._layoutMax ? render({ ...chip, entity: "" }) : result;
     });
-    const freeChips = rendered.filter((r) => r.isFree);
-    let rowRebuilt = false;
-    for (const a of areas) {
-      a.rowChips = rendered.filter(
-        (r, i) => !r.isFree && chipArea(this._chips[i]) === a.n,
-      );
+    let changed = false;
+    for (const area of areas) {
+      area.chips = rendered.filter((r, i) => !r.isFree && chipArea(this._chips[i]) === area.n);
       // An area shows only while it holds a chip. With only freely placed
       // chips the first area stayed as an empty box with its background
       // (a small white pill in the corner of the Home layout's bar).
-      const show =
-        a.rowChips.some((r) => r.html) &&
-        a.cfg.chip_area_hide !== true &&
-        cfg.chip_area_hide !== true;
-      const display = show ? "" : "none";
-      if (a.cg.style.display !== display) a.cg.style.display = display;
-      rowRebuilt = this._renderAreaRow(a, a.rowChips) || rowRebuilt;
+      const hidden = area.cfg.chip_area_hide === true || cfg.chip_area_hide === true;
+      setShown(area.group, !hidden && area.chips.some((r) => r.html));
+      changed = this._renderAreaRow(area, area.chips) || changed;
     }
-    const rowChips = areas[0].rowChips;
-    const freeSig = freeChips.map((r) => r.sig).join("§"),
-      freeRebuilt = this._lastFreeSig !== freeSig;
-    if (freeRebuilt) {
-      this._lastFreeSig = freeSig;
-      const tw = this._elements.textWrapper;
-      tw.querySelectorAll(".chip-free").forEach((el) => el.remove());
-      for (const r of freeChips) {
-        const wrapper = document.createElement("div");
-        wrapper.className = r.isBehind ? "chip-free behind" : "chip-free";
-        const [anchorV, anchorH] = parseAnchor(r.posAnchor || "top-left");
-        const padH = "var(--_awc-pad-h, var(--awc-card-padding, 16px))";
-        const padV = "var(--_awc-pad-v, var(--awc-card-padding, 16px))",
-          ox = r.posX === "pad" ? padH : parseCSSVal(r.posX);
-        const oy = r.posY === "pad" ? padV : parseCSSVal(r.posY),
-          tx = [];
-        if (anchorH === "left") wrapper.style.left = ox;
-        else if (anchorH === "right") wrapper.style.right = ox;
-        else {
-          // A centered chip moves by its offset too: right and down.
-          wrapper.style.left = r.posX === "pad" ? "50%" : `calc(50% + ${ox})`;
-          tx.push("translateX(-50%)");
-        }
-        if (anchorV === "top") wrapper.style.top = oy;
-        else if (anchorV === "bottom") wrapper.style.bottom = oy;
-        else {
-          wrapper.style.top = r.posY === "pad" ? "50%" : `calc(50% + ${oy})`;
-          tx.push("translateY(-50%)");
-        }
-        if (tx.length) wrapper.style.transform = tx.join(" ");
-        if (r.width) {
-          wrapper.style.width = `calc(${r.width})`;
-          wrapper.style.maxWidth = `calc(100% - var(--_awc-pad-h, var(--awc-card-padding, 16px)) * 2)`;
-        }
-        wrapper.innerHTML = r.html;
-        this._animateRings(wrapper, "f");
-        wrapper.addEventListener("click", (e) => this._handleChipClick(e));
-        tw.appendChild(wrapper);
-      }
-      this._nativeIconCache = null;
+    const free = rendered.filter((r) => r.isFree);
+    const freeSig = free.map((r) => r.sig).join("§");
+    if (this._freeSig !== freeSig) {
+      this._freeSig = freeSig;
+      this._renderFreeChips(free);
+      changed = true;
     }
-    if (rowRebuilt || freeRebuilt) this._refreshMarqueeObservation();
-    const hasNativeIcons = rendered.some(
-      (r) => r.showIcon && r.iconStrategy === "native",
-    );
-    if (hasNativeIcons) {
-      if (!this._nativeIconCache || rowRebuilt || freeRebuilt) {
-        const allContainers = [
-          bt,
-          this._elements.chipsRow2,
-          ...this._elements.textWrapper.querySelectorAll(".chip-free"),
-        ];
-        this._nativeIconCache = [];
-        for (let i = 0; i < rendered.length; i++) {
-          const r = rendered[i];
-          if (!r.showIcon || r.iconStrategy !== "native") continue;
-          for (const container of allContainers) {
-            const iconEl = container.querySelector(
-              `.chip[data-idx="${i}"] ha-state-icon`,
-            );
-            if (iconEl) this._nativeIconCache.push({ idx: i, el: iconEl });
-          }
-        }
-      }
-      for (let j = 0; j < this._nativeIconCache.length; j++) {
-        const entry = this._nativeIconCache[j],
-          r = rendered[entry.idx];
-        if (entry.el.hass !== hass || entry.el.stateObj !== r.sensorObj) {
-          entry.el.hass = hass;
-          entry.el.stateObj = r.sensorObj;
-        }
-      }
-    }
+    if (changed) this._refreshMarqueeObservation();
+    this._feedStateIcons(rendered, hass, changed);
+
     const curveOf = (list) =>
       list
         .filter((r) => r.fcEntry && r.attribute === "temperature")
@@ -2737,77 +2179,74 @@ class AtmosphericWeatherCard extends HTMLElement {
           lo: r.fcEntry.templow == null ? NaN : Number(r.fcEntry.templow),
           unit: r.fcUnit,
         }));
-    const firstCurve = curveOf(rowChips);
+    const firstCurve = curveOf(areas[0].chips);
     this._curveArea = firstCurve.length >= 2 ? areas[0] : areas[1];
-    this._curvePoints = firstCurve.length >= 2 ? firstCurve : curveOf(areas[1].rowChips);
+    this._curvePoints = firstCurve.length >= 2 ? firstCurve : curveOf(areas[1].chips);
     this._scheduleCurve();
     this._scheduleCompassFit();
-    const pos2 = String(areas[1].cfg.chip_area_position);
-    if (this._prevPos2 !== pos2) {
-      this._prevPos2 = pos2;
-      for (const el of [areas[1].bt, areas[1].cg]) {
-        el.classList.remove(...POS_CLASSES);
-        el.classList.add(`pos-${pos2}`);
-      }
-    }
-    const chipsPos = this._resolveChipPosition();
-    if (this._prevPosSig !== chipsPos) {
-      this._prevPosSig = chipsPos;
-      const bt2 = this._elements.chipsRow;
-      const cg2 = this._elements.chipsGroup;
-      bt2.classList.remove(...POS_CLASSES);
-      cg2.classList.remove(...POS_CLASSES);
-      bt2.classList.add(`pos-${chipsPos}`);
-      cg2.classList.add(`pos-${chipsPos}`);
-    }
-    if (this._elements && this._elements.customCardsWrapper) {
-      const ccPos = (this._config.custom_cards_position || "")
-        .toLowerCase()
-        .trim();
-      const ccSig = `${ccPos}|${chipsPos}`;
-      if (this._prevCcSig !== ccSig) {
-        this._prevCcSig = ccSig;
-        const ccw = this._elements.customCardsWrapper;
-        const allCcClasses = [
-          "cc-text-left",
-          "cc-text-right",
-          "cc-text-hcenter",
-          "cc-align-top",
-          "cc-align-center",
-          "cc-align-bottom",
-        ];
-        ccw.classList.remove(...allCcClasses);
-        if (ccPos) {
-          const hClass = ccPos.includes("left")
-            ? "cc-text-left"
-            : ccPos.includes("right")
-              ? "cc-text-right"
-              : ccPos.includes("center")
-                ? "cc-text-hcenter"
-                : null;
-          const vClass = ccPos.includes("top")
-            ? "cc-align-top"
-            : ccPos.includes("bottom")
-              ? "cc-align-bottom"
-              : ccPos.includes("center")
-                ? "cc-align-center"
-                : "cc-align-bottom";
-          if (hClass) ccw.classList.add(hClass);
-          ccw.classList.add(vClass);
-        } else {
-          ccw.classList.add("cc-align-bottom");
-          const chipsIsLeft = chipsPos.includes("left");
-          const chipsIsRight = chipsPos.includes("right");
-          ccw.classList.add(
-            chipsIsLeft
-              ? "cc-text-right"
-              : chipsIsRight
-                ? "cc-text-left"
-                : "cc-text-hcenter",
-          );
+
+    const position = this._resolveChipPosition();
+    [position, areas[1].cfg.chip_area_position].forEach((wanted, i) => {
+      const name = oneOf(String(wanted).replace(/^\s*center-/i, ""), AREA_SPOTS, "bottom-left");
+      if (!isNews(areas[i].seen, "position", name)) return;
+      for (const el of [areas[i].row, areas[i].group]) setPositionClass(el, name);
+    });
+    this._placeCustomCards(lowerText(cfg.custom_cards_position), position);
+  }
+  // Freely placed chips, each in a box of its own at its anchor.
+  _renderFreeChips(chips) {
+    const { textWrapper } = this._elements;
+    for (const old of textWrapper.querySelectorAll(".chip-free")) old.remove();
+    for (const chip of chips) {
+      const box = document.createElement("div");
+      box.className = chip.isBehind ? "chip-free behind" : "chip-free";
+      box.innerHTML = chip.html;
+      const [vertical, horizontal] = anchorSides(chip.posAnchor);
+      const shift = [];
+      // "pad" is the card's own padding. In the middle of an axis the offset
+      // counts from the center: right and down.
+      const place = (side, start, offset, padding, half) => {
+        if (side !== "center") box.style[side] = offset === "pad" ? padding : cssLength(offset);
+        else {
+          box.style[start] = offset === "pad" ? "50%" : `calc(50% + ${cssLength(offset)})`;
+          shift.push(half);
         }
+      };
+      place(horizontal, "left", chip.posX, PAD_X, "translateX(-50%)");
+      place(vertical, "top", chip.posY, PAD_Y, "translateY(-50%)");
+      box.style.transform = shift.join(" ");
+      if (chip.width) {
+        box.style.width = `calc(${chip.width})`;
+        box.style.maxWidth = `calc(100% - 2 * ${PAD_X})`;
       }
+      box.addEventListener("click", (e) => this._handleChipClick(e));
+      this._animateGauges(box, "free");
+      textWrapper.append(box);
     }
+  }
+  // Home Assistant's own state icons need the entity itself, not only markup.
+  _feedStateIcons(rendered, hass, changed) {
+    if (changed || !this._stateIcons)
+      this._stateIcons = [...this._elements.textWrapper.querySelectorAll(".chip ha-state-icon")].map(
+        (el) => [el, Number(el.closest(".chip").dataset.idx)],
+      );
+    for (const [el, idx] of this._stateIcons) {
+      const stateObj = rendered[idx] && rendered[idx].iconEntity;
+      if (stateObj && (el.stateObj !== stateObj || el.hass !== hass)) Object.assign(el, { hass, stateObj });
+    }
+  }
+  // Embedded cards sit where custom_cards_position says, else at the bottom on
+  // the side the chips leave free.
+  _placeCustomCards(wanted, chipPosition) {
+    const box = this._elements.customCardsWrapper;
+    const sideIn = (text, sides) => sides.find((side) => text.includes(side));
+    const sides = ["left", "right", "center"];
+    const chipSide = sideIn(chipPosition, sides);
+    const opposite = { left: "right", right: "left" }[chipSide] || "center";
+    const side = wanted ? sideIn(wanted, sides) : opposite;
+    const level = sideIn(wanted, ["top", "bottom", "center"]) || "bottom";
+    setOneClass(box, "cc-text-", ["left", "right", "hcenter"], side === "center" ? "hcenter" : side);
+    setOneClass(box, "cc-align-", ["top", "center", "bottom"], level);
   }
   // forecast_curve: a temperature curve over the forecast chips of the chip
   // area. Drawn a frame later, once the chips have their size.
@@ -2821,15 +2260,15 @@ class AtmosphericWeatherCard extends HTMLElement {
   _drawCurve() {
     const els = this._elements;
     if (!els || !els.chipsGroup || !this._config) return;
-    const area = this._curveArea || { cg: els.chipsGroup, bt: els.chipsRow, cfg: this._config };
-    const group = area.cg;
+    const area = this._curveArea || this._chipAreas()[0];
+    const { group } = area;
     const mode = curveMode(this._config.forecast_curve);
     const pts = mode ? this._curvePoints || [] : [];
     let svg = this._curveSvg;
     const gb = group.getBoundingClientRect();
     const xs = [];
     for (const p of pts) {
-      const el = area.bt.querySelector(`[data-idx="${p.idx}"]`);
+      const el = area.row.querySelector(`[data-idx="${p.idx}"]`);
       if (!el) continue;
       const b = el.getBoundingClientRect();
       xs.push(b.left + b.width / 2 - gb.left);
@@ -2869,743 +2308,340 @@ class AtmosphericWeatherCard extends HTMLElement {
     svg.setAttribute("viewBox", `0 0 ${gb.width.toFixed(1)} ${height}`);
     svg.innerHTML = markup;
   }
-  _animateRings(container, prefix) {
-    if (!this._ringPrevPct) this._ringPrevPct = new Map();
-    const pfx = prefix || "";
-    for (const wrap of container.querySelectorAll(".chip-ring-wrap")) {
-      const key = pfx + wrap.dataset.idx;
-      const target = (
-        wrap.style.getPropertyValue("--awc-ring-pct") || "0%"
-      ).trim();
-      const prev = this._ringPrevPct.get(key);
-      wrap.style.setProperty(
-        "--awc-ring-pct",
-        prev !== undefined ? prev : "0%",
-      );
-      requestAnimationFrame(() => {
-        wrap.style.setProperty("--awc-ring-pct", target);
-      });
-      this._ringPrevPct.set(key, target);
-    }
-    for (const fill of container.querySelectorAll(".chip-bar-fill")) {
-      const key = "b" + pfx + fill.dataset.barIdx;
-      const target = (
-        fill.style.getPropertyValue("--awc-bar-scale") || "0"
-      ).trim();
-      const prev = this._ringPrevPct.get(key);
-      fill.style.setProperty(
-        "--awc-bar-scale",
-        prev !== undefined ? prev : "0",
-      );
-      requestAnimationFrame(() => {
-        fill.style.setProperty("--awc-bar-scale", target);
-      });
-      this._ringPrevPct.set(key, target);
-    }
-  }
-  _renderChip(chip, idx, hass, weatherState, lang, rowBg, bgStyle, chipFormat) {
-    // A layout's reading the weather entity does not report stays away.
-    if (chip._layoutOptional && chip.entity && chip.attribute && !chip.forecast) {
-      const st = hass && hass.states && hass.states[chip.entity];
-      const raw = st && st.attributes ? st.attributes[chip.attribute] : undefined;
-      if (raw === undefined || raw === null) chip = { ...chip, entity: "" };
-    }
-    if (chip.entity && chip.forecast) {
-      const type = chip.forecast === "hourly" ? "hourly" : "daily";
-      const fc = this._fcData.get(`${chip.entity}|${type}`);
-      const list = fc && fc.processed;
-      if (list && list.length) {
-        const offset = Math.max(0, parseInt(chip.forecast_offset, 10) || 0);
-        // A forecast shorter than the chip asks for has no entry for it: the
-        // chip stays away instead of showing the last entry a second time.
-        if (offset >= list.length) chip = { ...chip, entity: "" };
-        // A layout's forecast value stays away too when the weather service
-        // does not send it, like the rain probability.
-        else if (chip._layoutOptional && chip.attribute) {
-          const v = list[offset][chip.attribute];
-          if (v === undefined || v === null) chip = { ...chip, entity: "" };
-        }
+  // Rings and bars grow from the value they showed last to the new one. The
+  // start value is set now and the real one a frame later, CSS does the rest.
+  _animateGauges(container, scope) {
+    const shown = this._gaugeShown || (this._gaugeShown = new Map());
+    for (const [selector, variable, empty] of GAUGE_PARTS)
+      for (const el of container.querySelectorAll(selector)) {
+        const id = `${scope}${selector}${el.closest("[data-idx]").dataset.idx}`;
+        // Kept on the element: a second update before the next frame would read
+        // the start value back as the goal.
+        const goal = el.gaugeGoal || (el.gaugeGoal = el.style.getPropertyValue(variable).trim() || empty);
+        el.style.setProperty(variable, shown.get(id) ?? empty);
+        shown.set(id, goal);
+        requestAnimationFrame(() => el.style.setProperty(variable, goal));
       }
-    }
-    if (this._chipVis && this._chipVis[idx] === false) chip = { ...chip, entity: "" };
-    if (!chip.entity)
-      return {
-        html: "",
-        sig: `skip-${idx}`,
-        sensorObj: null,
-        iconStrategy: "static",
-        showIcon: false,
-        isFree: false,
-        posAnchor: "",
-        posX: "0",
-        posY: "0",
-      };
+  }
+  // One chip as markup, with what the card needs to place it. sig changes
+  // whenever the chip has to be drawn again.
+  _renderChip(chip, idx, hass, weatherState, lang, rowBg, bgStyle, chipFormat) {
+    if (!this._chipHasContent(chip, idx, hass)) return { html: "", sig: `skip-${idx}`, idx, isFree: false };
     // type: sun_path draws the sun's arc; the arc is its icon.
     const isSunPath = chip.type === "sun_path";
-    const showIcon = chip.hide_icon !== true && !isSunPath,
-      showLabel = chip.hide_label !== true,
-      showValue = chip.hide_value !== true;
-    const effectiveFormatRaw = (chip.style ? chip.style : chipFormat)
-      .toString()
-      .toLowerCase()
-      .trim();
-    const effectiveFormat = ["inline", "stacked", "vertical"].includes(
-      effectiveFormatRaw,
-    )
-      ? effectiveFormatRaw
-      : "inline";
-    const isEnhanced =
-      effectiveFormat === "stacked" || effectiveFormat === "vertical";
-    const isRingType = chip.type === "ring";
-    let sensorObj = null,
-      iconStrategy = "static",
-      iconValue = "mdi:information-outline",
-      formatted,
-      unit;
-    let mainHaFormatted = false,
-      mainRawNumeric = null;
-    const isForecast = !!chip.forecast;
-    let fcCondition = null,
-      fcDatetime = null,
-      fcLoading = false,
-      fcEntry = null;
-    if (isForecast) {
-      const fc = this._resolveFcValue(hass, chip, lang);
-      formatted = fc.formatted;
-      unit = fc.unit;
-      fcCondition = fc.condition;
-      fcDatetime = fc.datetime;
-      fcLoading = !!fc.loading;
-      fcEntry = fc.entry || null;
-      iconValue = fcCondition
-        ? WEATHER_ICONS[fcCondition] || WEATHER_ICONS["default"]
-        : iconValue;
-      if (chip.attribute && chip.attribute !== "condition")
-        iconValue = FORECAST_ATTR_ICONS[chip.attribute] || iconValue;
-    } else {
-      const resolved = this._resolveSensorValue(
-        hass,
-        chip.entity,
-        chip.attribute,
-        chip.date_format,
-      );
-      mainHaFormatted = resolved.haFormatted === true;
-      mainRawNumeric = resolved.rawNumeric;
-      formatted = this._resolveChipValueFormatted(
-        chip,
-        lang,
-        mainRawNumeric,
-        resolved.formatted,
-        mainHaFormatted,
-      );
-      unit = resolved.unit;
-      const hasManualValuePrecision =
-        chip.value_precision !== undefined && chip.value_precision !== null;
-      if (hasManualValuePrecision && mainHaFormatted && !unit) {
-        const unitSensor = hass.states[chip.entity];
-        if (unitSensor) {
-          unit = chip.attribute
-            ? unitSensor.attributes[`${chip.attribute}_unit`] ||
-              unitSensor.attributes.unit_of_measurement ||
-              ""
-            : unitSensor.attributes.unit_of_measurement || "";
-        }
-      }
-      const sensor = hass.states[chip.entity];
-      if (sensor) {
-        if (chip.attribute)
-          iconValue =
-            WEATHER_ATTR_ICONS[chip.attribute] || "mdi:information-outline";
-        else {
-          sensorObj = sensor;
-          iconStrategy = "native";
-        }
-      }
-    }
-    // Wind direction chips: compass point, a turning icon and the wind speed.
-    let bearingIcon = "";
-    if (
-      (chip.bearing_format || chip.bearing_icon || chip.bearing_speed) &&
-      isBearingChip(chip, hass)
-    ) {
-      const lang = editorLanguage(hass);
-      const raw = isForecast
-        ? fcEntry && fcEntry.wind_bearing
-        : mainRawNumeric;
-      if (chip.bearing_format)
-        ({ formatted, unit } = formatBearingValue(
-          raw,
-          chip.bearing_format,
-          lang,
-          formatted,
-          unit,
-        ));
-      if (BEARING_ICONS.includes(chip.bearing_icon))
-        bearingIcon = bearingIconSvg(chip.bearing_icon, parseFloat(raw));
-      // Home Assistant formats wind_bearing without a unit. Plain degree chips
-      // keep the bare number as before; next to the turning icon or the speed
-      // it gets its degree sign.
-      if (
-        (bearingIcon || chip.bearing_speed === true) &&
-        chip.bearing_format !== "cardinal" &&
-        chip.bearing_format !== "both" &&
-        !unit &&
-        Number.isFinite(parseFloat(raw)) &&
-        !/°\s*$/.test(String(formatted))
-      )
-        formatted = `${formatted}°`;
-      // The speed comes from the same weather entity, with its own unit. Live
-      // chips use your own wind speed sensor when one is set, then also on a
-      // wind direction sensor chip.
-      const wEnt = hass.states[chip.entity];
-      const ownSpeed = !isForecast && !!this._config.wind_speed_entity && this._sceneAttrs;
-      const speedAttrs = ownSpeed ? this._sceneAttrs : wEnt && wEnt.attributes;
-      // Only next to a known direction, never after N/A.
-      const speed = chip.bearing_speed === true && (chip.attribute === "wind_bearing" || ownSpeed) && Number.isFinite(parseFloat(raw))
-        ? parseFloat(isForecast ? fcEntry && fcEntry.wind_speed : speedAttrs && speedAttrs.wind_speed)
-        : NaN;
-      if (Number.isFinite(speed)) {
-        const speedUnit = (speedAttrs && speedAttrs.wind_speed_unit) || "km/h";
-        const value = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(speed);
-        const u = unit ? (/^[°%]/.test(unit) ? unit : ` ${unit}`) : "";
-        formatted = `${formatted}${u} · ${value} ${speedUnit}`;
-        unit = "";
-      }
-    }
-    const configIcon = chip.icon,
-      configPath = chip.icon_path;
-    if (configIcon) {
-      const resolvedBase =
-        configIcon === "weather"
-          ? isForecast && fcCondition
-            ? fcCondition
-            : weatherState
-          : configIcon;
-      if (configPath) {
-        iconStrategy = "image";
-        const basePath = configPath.endsWith("/")
-          ? configPath
-          : configPath + "/";
-        const ext = resolvedBase.includes(".") ? "" : ".svg";
-        iconValue = `${basePath}${resolvedBase}${ext}`;
-      } else {
-        iconStrategy = "static";
-        iconValue =
-          configIcon === "weather"
-            ? WEATHER_ICONS[resolvedBase] || WEATHER_ICONS["default"]
-            : configIcon;
-      }
-    }
-    // A turning wind icon replaces the chip icon.
-    if (bearingIcon) {
-      iconStrategy = "bearing";
-      iconValue = bearingIcon;
-    }
-    const resolvedUnitFormat =
-      chip.unit_format !== undefined && chip.unit_format !== null
-        ? String(chip.unit_format).trim()
-        : "";
-    const hasUnitFormat = resolvedUnitFormat !== "";
-    if (hasUnitFormat) unit = resolvedUnitFormat;
-    const overflowRaw = (chip.overflow || "ellipsis")
-      .toString()
-      .toLowerCase()
-      .trim();
-    const labelOverflowRaw = (chip.label_overflow || "ellipsis")
-      .toString()
-      .toLowerCase()
-      .trim();
-    const overflowMode = ["ellipsis", "marquee", "clip", "wrap"].includes(
-      overflowRaw,
-    )
-      ? overflowRaw
-      : "ellipsis";
-    const labelOverflow = ["ellipsis", "marquee", "clip", "wrap"].includes(
-      labelOverflowRaw,
-    )
-      ? labelOverflowRaw
-      : "ellipsis";
-    const isValueMarquee = overflowMode === "marquee",
-      isLabelMarquee = labelOverflow === "marquee";
-    const subOverflowRaw = (chip.sub_value_overflow || "ellipsis")
-      .toString()
-      .toLowerCase()
-      .trim();
-    const subOverflow = ["ellipsis", "marquee", "clip", "wrap"].includes(
-      subOverflowRaw,
-    )
-      ? subOverflowRaw
-      : "ellipsis";
-    const isSubMarquee = subOverflow === "marquee";
-    const hasAnyMarquee = isValueMarquee || isLabelMarquee || isSubMarquee;
-    const marqueeSpeed = Math.max(5, parseFloat(chip.marquee_speed) || 30);
-    const normalizeCssSize = (v) => {
-      if (v === null || v === undefined) return "";
-      const raw = String(v).trim();
-      if (!raw) return "";
-      if (/^-?\d+(?:\.\d+)?$/.test(raw)) return `${raw}px`;
-      return raw;
+    const sunPath = isSunPath ? sunPathState(hass.states[chip.entity]) : null;
+    const reading = this._chipReading(chip, hass, lang);
+    const icon = this._chipIcon(chip, hass, reading, weatherState);
+    const showIcon = !isSunPath && chip.hide_icon !== true;
+    const showLabel = chip.hide_label !== true;
+    const showValue = chip.hide_value !== true;
+    const format = oneOf(chip.style || chipFormat, CHIP_FORMATS, "inline");
+    const isEnhanced = format !== "inline";
+    const overflow = {
+      value: oneOf(chip.overflow, OVERFLOWS, "ellipsis"),
+      label: oneOf(chip.label_overflow, OVERFLOWS, "ellipsis"),
+      sub: oneOf(chip.sub_value_overflow, OVERFLOWS, "ellipsis"),
     };
-    const marqueeRtl = chip.marquee_rtl === true,
-      width = normalizeCssSize(chip.width),
-      height = normalizeCssSize(chip.height);
-    let name = (chip.name || "").toString().trim(),
-      nameSig = name;
-    if (!name && chip._layoutLabel) {
-      const st = hass && hass.states && hass.states[chip.entity];
-      name = layoutChipLabel(
-        st && typeof hass.formatEntityAttributeName === "function"
-          ? hass.formatEntityAttributeName(st, chip.attribute)
-          : "",
-        chip.attribute,
-        chip._layoutLabel,
-        lang,
-        makeTranslator(lang),
-      );
-      nameSig = name;
+    const runs = (part) => overflow[part] === "marquee";
+    const span = (className, html, more = "") => `<span class="${className}"${more}>${html}</span>`;
+    // A part of the chip, as running text when it asks for that.
+    const part = (name, className, html, after = "") => {
+      if (!runs(name)) return span(className, html + after);
+      const speed = Math.max(parseFloat(chip.marquee_speed) || 30, 5);
+      const settings = ` data-speed="${speed}" data-rtl="${chip.marquee_rtl === true ? 1 : 0}"`;
+      return span(`${className} awc-marquee-host`, span("awc-marquee-track", span("awc-marquee-text", html)), settings);
+    };
+
+    const name = this._chipName(chip, hass, lang, reading.entry, sunPath);
+    const nameHtml = showLabel && (name || isEnhanced) ? part("label", "chip-name", escapeHtml(name)) : "";
+    const sub = this._chipSubValue(chip, hass, lang, reading.entry);
+    const subBelow = sub !== "" && chip.sub_value_position !== "beside";
+    let value = this._chipValueHtml(chip, hass, lang, reading);
+    if (sub && !subBelow) value = `${escapeHtml(sub)} - ${value}`;
+    let valueHtml = "";
+    if (showValue && sunPath) {
+      const time = (at) => `<span>${escapeHtml(sunPathTime(at, chip.date_format, hass.locale))}</span>`;
+      valueHtml = `<span class="chip-val chip-sunpath">${sunPathSvg(sunPath.t, sunPath.night)}<span class="sp-times">${time(sunPath.from)}${time(sunPath.to)}</span></span>`;
+    } else if (showValue) {
+      valueHtml = part("value", "chip-val", value, subBelow ? part("sub", "chip-sub", escapeHtml(sub)) : "");
     }
-    const sunPath =
-      isSunPath && hass && hass.states ? sunPathState(hass.states[chip.entity]) : null;
-    if (sunPath && !name) {
-      name = makeTranslator(lang)(sunPath.night ? "Night" : "Daylight");
-      nameSig = `sp:${name}`;
-    }
-    if (!name && !chip.name_sensor && isForecast && fcDatetime) {
-      name = fcLabel(
-        fcDatetime,
-        chip.forecast !== "hourly",
-        lang,
-        hass && hass.locale,
-        chip.date_format,
-      );
-      nameSig = `fc:${fcDatetime}|${chip.date_format || ""}`;
-    }
-    if (chip.name_sensor) {
-      const nameResolved = this._resolveSensorValue(
-        hass,
-        chip.name_sensor,
-        chip.name_attribute,
-      );
-      const nameUnit = nameResolved.unit;
-      name = nameUnit
-        ? `${nameResolved.formatted} ${nameUnit}`
-        : `${nameResolved.formatted}`;
-      nameSig = `ns:${chip.name_sensor}|${chip.name_attribute || ""}|${name}`;
-    } else if (isForecast && chip.name_attribute && fcEntry) {
-      const nRaw = fcEntry[chip.name_attribute];
-      if (nRaw != null) {
-        if (nRaw !== "" && !isNaN(parseFloat(nRaw)) && isFinite(nRaw)) {
-          const _cs = hass.states[chip.entity],
-            _w = _cs && _cs.attributes;
-          const nUnit =
-            (_w && _w[`${chip.name_attribute}_unit`]) ||
-            (_FC_UNIT_MAP[chip.name_attribute] &&
-              _w &&
-              _w[_FC_UNIT_MAP[chip.name_attribute]]) ||
-            _FC_UNIT_FALLBACK[chip.name_attribute] ||
-            "";
-          const nFmt = this._resolveChipValueFormatted(
-            chip,
-            lang,
-            nRaw,
-            String(nRaw),
-            false,
-          );
-          name = nUnit ? `${nFmt} ${nUnit}` : `${nFmt}`;
-        } else {
-          name = String(nRaw);
-        }
-        nameSig = `ns-fc:${chip.name_attribute}|${name}`;
-      }
-    }
-    const showSubValue =
-      chip.hide_sub_value !== true &&
-      (chip.sub_value_entity || chip.sub_value_attribute);
-    let subValue = "",
-      subValueSig = "";
-    if (showSubValue) {
-      const hasSubFormat = chip.sub_value_format !== undefined;
-      if (chip.sub_value_entity) {
-        const svResolved = this._resolveSensorValue(
-          hass,
-          chip.sub_value_entity,
-          chip.sub_value_attribute,
-        );
-        const svUnit = hasSubFormat ? chip.sub_value_format : svResolved.unit;
-        subValue = hasSubFormat
-          ? `${svResolved.formatted}${svUnit}`
-          : svUnit
-            ? `${svResolved.formatted} ${svUnit}`
-            : `${svResolved.formatted}`;
-        subValueSig = `sv:${chip.sub_value_entity}|${chip.sub_value_attribute || ""}|${subValue}`;
-      } else if (isForecast && chip.sub_value_attribute && fcEntry) {
-        const svRaw = fcEntry[chip.sub_value_attribute];
-        if (svRaw != null) {
-          let svFmt = svRaw;
-          if (svRaw !== "" && !isNaN(parseFloat(svRaw)) && isFinite(svRaw)) {
-            const precision = chip.forecast_precision;
-            const fmt =
-              precision !== undefined && precision !== null
-                ? this._getPrecisionFmt(lang, precision)
-                : this._numFmt;
-            if (fmt) svFmt = fmt.format(svRaw);
-          }
-          if (hasSubFormat) {
-            subValue = `${svFmt}${chip.sub_value_format}`;
-          } else {
-            const _chipState = hass.states[chip.entity];
-            const w = _chipState && _chipState.attributes;
-            const svUnit =
-              (w && w[`${chip.sub_value_attribute}_unit`]) ||
-              (_FC_UNIT_MAP[chip.sub_value_attribute] &&
-                w &&
-                w[_FC_UNIT_MAP[chip.sub_value_attribute]]) ||
-              _FC_UNIT_FALLBACK[chip.sub_value_attribute] ||
-              "";
-            subValue = svUnit ? `${svFmt} ${svUnit}` : `${svFmt}`;
-          }
-          subValueSig = `sv-fc:${chip.sub_value_attribute}|${subValue}`;
-        }
-      }
-    }
-    const subValueBeside = chip.sub_value_position === "beside";
-    let iconHtml = "";
-    const safeIconValue = escapeHtmlAttr(iconValue);
-    if (showIcon) {
-      let inner;
-      if (iconStrategy === "bearing") {
-        // Built in the compass module from fixed markup and a rounded angle.
-        inner = iconValue;
-      } else if (iconStrategy === "native") {
-        inner = "<ha-state-icon></ha-state-icon>";
-      } else if (iconStrategy === "image") {
-        inner = `<img src="${safeIconValue}" class="custom-bottom-icon" />`;
-      } else {
-        inner = `<ha-icon icon="${safeIconValue}"></ha-icon>`;
-      }
-      iconHtml = `<span class="chip-icon">${inner}</span>`;
-    }
-    const safeName = escapeHtml(name);
-    const nameHtml =
-      showLabel && (name || isEnhanced)
-        ? isLabelMarquee
-          ? `<span class="chip-name awc-marquee-host" data-speed="${marqueeSpeed}" data-rtl="${marqueeRtl ? 1 : 0}"><span class="awc-marquee-track"><span class="awc-marquee-text">${safeName}</span></span></span>`
-          : `<span class="chip-name">${safeName}</span>`
-        : "";
-    const useFancyUnit =
-      !isForecast &&
-      chip.fancy_unit === true &&
-      (!chip.attribute || chip.attribute === "temperature");
-    let inner;
-    // Home Assistant formats a live value with its unit ("12 °C"); unit_format
-    // replaces that unit instead of adding a second one ("12°").
-    if (hasUnitFormat && !isForecast && mainHaFormatted && !useFancyUnit) {
-      const s = hass.states[chip.entity];
-      const a = (s && s.attributes) || {};
-      const haUnit = chip.attribute
-        ? a[`${chip.attribute}_unit`] ||
-          (/temp|dew_point/.test(chip.attribute) ? a.temperature_unit : "") ||
-          (/humidity|cloud_coverage|probability/.test(chip.attribute)
-            ? "%"
-            : "")
-        : a.unit_of_measurement || "";
-      formatted = stripTrailingUnit(formatted, haUnit);
-    }
-    const safeFormatted = escapeHtml(formatted);
-    const safeUnit = escapeHtml(unit);
-    const safeSubValue = escapeHtml(subValue);
-    if (useFancyUnit) {
-      const sensor = hass.states[chip.entity];
-      const isWeather =
-        sensor &&
-        sensor.attributes &&
-        sensor.attributes.temperature !== undefined;
-      const rawTempCandidate = isWeather
-        ? sensor.attributes.temperature
-        : mainRawNumeric;
-      const rawTempIsNumeric =
-        rawTempCandidate !== null &&
-        rawTempCandidate !== "" &&
-        !isNaN(parseFloat(rawTempCandidate)) &&
-        isFinite(rawTempCandidate);
-      const rawTemp = rawTempIsNumeric ? rawTempCandidate : null;
-      const attrUnitKey = chip.attribute ? `${chip.attribute}_unit` : null;
-      const rawUnit = isWeather
-        ? sensor.attributes.temperature_unit ||
-          (attrUnitKey && sensor.attributes[attrUnitKey]) ||
-          sensor.attributes.unit_of_measurement ||
-          ""
-        : (sensor &&
-            sensor.attributes &&
-            sensor.attributes.unit_of_measurement) ||
-          "";
-      const hasManualPrecision =
-        chip.value_precision !== undefined && chip.value_precision !== null;
-      const fancyBaseFormatted = isWeather
-        ? hass.formatEntityAttributeValue(sensor, "temperature")
-        : formatted;
-      const fancyHaFormatted = isWeather || mainHaFormatted;
-      const fancyVal = stripTrailingUnit(
-        rawTemp != null
-          ? this._resolveChipValueFormatted(
-              chip,
-              lang,
-              rawTemp,
-              fancyBaseFormatted,
-              fancyHaFormatted,
-            )
-          : formatted,
-        rawUnit,
-      );
-      const systemTempUnit =
-        hass && hass.config && hass.config.unit_system
-          ? hass.config.unit_system.temperature || ""
-          : "";
-      const fancyUnitStr = hasUnitFormat
-        ? unit
-        : rawUnit || (hasManualPrecision ? systemTempUnit : "");
-      inner = `${escapeHtml(fancyVal)}<span class="fancy-unit">${escapeHtml(fancyUnitStr)}</span>`;
-    } else {
-      inner = hasUnitFormat
-        ? `${safeFormatted}${safeUnit}`
-        : unit
-          ? `${safeFormatted} ${safeUnit}`
-          : `${safeFormatted}`;
-    }
-    if (subValue && subValueBeside) {
-      inner = `${safeSubValue} - ${inner}`;
-    }
-    let subBelowHtml = "";
-    if (showValue && subValue && !subValueBeside) {
-      if (isSubMarquee) {
-        subBelowHtml = `<span class="chip-sub awc-marquee-host" data-speed="${marqueeSpeed}" data-rtl="${marqueeRtl ? 1 : 0}"><span class="awc-marquee-track"><span class="awc-marquee-text">${safeSubValue}</span></span></span>`;
-      } else {
-        subBelowHtml = `<span class="chip-sub">${safeSubValue}</span>`;
-      }
-    }
-    const sunPathHtml = sunPath
-      ? `<span class="chip-val chip-sunpath">${sunPathSvg(sunPath.t, sunPath.night)}<span class="sp-times"><span>${escapeHtml(sunPathTime(sunPath.from, chip.date_format, hass.locale))}</span><span>${escapeHtml(sunPathTime(sunPath.to, chip.date_format, hass.locale))}</span></span></span>`
-      : "";
-    const valHtml = !showValue
-      ? ""
-      : sunPathHtml
-        ? sunPathHtml
-        : isValueMarquee
-        ? `<span class="chip-val awc-marquee-host" data-speed="${marqueeSpeed}" data-rtl="${marqueeRtl ? 1 : 0}"><span class="awc-marquee-track"><span class="awc-marquee-text">${inner}</span></span></span>`
-        : `<span class="chip-val">${inner}${subBelowHtml}</span>`;
-    const isFree = (chip.position || "").toString().toLowerCase() === "custom";
-    const posAnchor = isFree ? chip.position_anchor || "top-left" : "",
-      posX = isFree ? String(chip.position_x || 0).trim() : "0";
-    const posY = isFree ? String(chip.position_y || 0).trim() : "0";
-    const effectiveBg = chip.background !== undefined ? chip.background : rowBg;
-    const classes = ["chip", `overflow-${overflowMode}`];
-    if (hasAnyMarquee) {
-      classes.push("overflow-marquee");
-      if (isLabelMarquee && isValueMarquee) classes.push("marquee-both");
-      else if (isLabelMarquee) classes.push("marquee-label");
-      else if (isValueMarquee) classes.push("marquee-value");
-    }
-    if (fcLoading) classes.push("chip-loading");
-    if (subValue && !subValueBeside && showValue) classes.push("has-sub");
-    if (!showIcon) classes.push("no-icon");
-    if (!nameHtml) classes.push("no-name");
-    else if (isEnhanced && !name) classes.push("empty-name");
-    if (!showLabel && !showValue) classes.push("icon-only");
-    if (effectiveFormat === "stacked") classes.push("format-stacked");
-    else if (effectiveFormat === "vertical") classes.push("format-vertical");
-    if (isRingType) classes.push("chip-ring");
-    if (sunPath) classes.push("chip-sunpath-type");
-    const iconBg =
-      chip.icon_background !== undefined
-        ? chip.icon_background
-        : this._config.chip_icon_background;
-    if (iconBg === true) classes.push("has-icon-bg");
-    else if (iconBg === false) classes.push("no-icon-bg");
-    if (effectiveBg) {
-      classes.push("with-bg");
-      if (
-        bgStyle === "contrast" ||
-        bgStyle === "frosted" ||
-        bgStyle === "theme"
-      )
-        classes.push(bgStyle);
-    } else if (
-      iconBg === true ||
-      (iconBg !== false && this._config.chip_icon_background === true)
-    ) {
-      if (
-        bgStyle === "contrast" ||
-        bgStyle === "frosted" ||
-        bgStyle === "theme"
-      )
-        classes.push(bgStyle);
-    }
-    const effectiveBgColor =
-      chip.background_color || this._config.chip_background_color || "";
-    const effectiveIconBgColor =
-      chip.icon_background_color ||
-      this._config.chip_icon_background_color ||
-      "";
-    const inlineStyles = [];
-    if (width && !isFree) {
-      inlineStyles.push(`width:${width};max-width:${width}`);
-    }
-    if (width && isFree) {
-      inlineStyles.push(`width:100%;max-width:100%`);
-    }
-    if (height) {
-      inlineStyles.push(`height:${height}`);
-    }
-    if (effectiveBgColor)
-      inlineStyles.push(`--awc-bottom-bg-color:${effectiveBgColor}`);
-    if (effectiveIconBgColor)
-      inlineStyles.push(`--awc-stacked-icon-bg:${effectiveIconBgColor}`);
-    if (chip.padding !== undefined && chip.padding !== "")
-      inlineStyles.push(`padding:${chip.padding}`);
-    if (chip.text_size)
-      inlineStyles.push(
-        `font-size:${chip.text_size};--awc-bottom-font-size:${chip.text_size}`,
-      );
-    if (chip.label_size)
-      inlineStyles.push(`--awc-chip-name-font-size:${chip.label_size}`);
-    if (chip.inner_gap) inlineStyles.push(`--awc-chip-gap:${chip.inner_gap}`);
-    if (chip.text_gap)
-      inlineStyles.push(`--awc-chip-text-gap:${chip.text_gap}`);
-    if (chip.icon_size) inlineStyles.push(`--awc-icon-size:${chip.icon_size}`);
-    if (chip.icon_padding)
-      inlineStyles.push(`--awc-icon-padding:${chip.icon_padding}`);
-    if (chip.value_weight)
-      inlineStyles.push(
-        `--awc-chip-value-weight:${chip.value_weight};--awc-stacked-value-weight:${chip.value_weight}`,
-      );
-    if (chip.label_weight)
-      inlineStyles.push(`--awc-chip-name-weight:${chip.label_weight}`);
-    if (chip.sub_value_size)
-      inlineStyles.push(`--awc-sub-size:${chip.sub_value_size}`);
-    if (chip.sub_value_weight)
-      inlineStyles.push(`--awc-sub-weight:${chip.sub_value_weight}`);
-    if (subOverflow === "clip") inlineStyles.push("--awc-sub-overflow:clip");
-    else if (subOverflow === "wrap")
-      inlineStyles.push(
-        "--awc-sub-overflow:clip;--awc-sub-wrap:normal;--awc-sub-visible:visible",
-      );
-    const isBarType = chip.type === "bar";
-    let gaugeVal = parseFloat(formatted),
-      gaugeSig = "";
-    if ((isRingType || isBarType) && chip.gauge_entity) {
-      const gr = this._resolveSensorValue(
-        hass,
-        chip.gauge_entity,
-        chip.gauge_attribute,
-      );
-      gaugeVal = parseFloat(
-        gr.rawNumeric != null ? gr.rawNumeric : gr.formatted,
-      );
-      gaugeSig = `${chip.gauge_entity}|${chip.gauge_attribute || ""}|${gaugeVal}`;
-    } else if (
-      (isRingType || isBarType) &&
-      !chip.gauge_entity &&
-      isForecast &&
-      chip.gauge_attribute &&
-      fcEntry
-    ) {
-      const gRaw = fcEntry[chip.gauge_attribute];
-      if (gRaw != null) gaugeVal = parseFloat(gRaw);
-      gaugeSig = `fc-g:${chip.gauge_attribute}|${gaugeVal}`;
-    }
-    let ringHtml = "",
-      ringWrapStyle = "",
-      hasSegments = false,
-      barHtml = "";
-    if (isRingType) {
-      const ringMin = parseFloat(chip.ring_min) || 0,
-        ringMax = parseFloat(chip.ring_max) || 100;
-      const ringW = parseFloat(chip.ring_width) || 4,
-        ringGap = parseFloat(chip.ring_gap) || 3;
-      const g = computeGauge(
-        gaugeVal,
-        ringMin,
-        ringMax,
-        (chip.ring_color || "").trim(),
-        Array.isArray(chip.ring_thresholds) ? chip.ring_thresholds : [],
-        chip.ring_threshold_mode || "solid",
-      );
-      hasSegments = g.hasSegments;
-      ringHtml = '<div class="chip-ring-track"></div>';
-      const styleParts = [
-        `--awc-ring-pct:${g.pct}%`,
-        `--awc-ring-w:${ringW}px`,
-        `--awc-ring-gap:${ringGap}px`,
-      ];
-      if (g.gradient)
-        styleParts.push(`--awc-ring-gradient:conic-gradient(${g.gradient})`);
-      else if (g.effectiveColor)
-        styleParts.push(`--awc-ring-color:${g.effectiveColor}`);
-      ringWrapStyle = styleParts.join(";");
-    }
-    if (isBarType) {
-      const barMin = parseFloat(chip.bar_min) || 0,
-        barMax = parseFloat(chip.bar_max) || 100;
-      const barH = parseFloat(chip.bar_height) || 4,
-        barGap = parseFloat(chip.bar_gap) || 4;
-      const g = computeGauge(
-        gaugeVal,
-        barMin,
-        barMax,
-        (chip.bar_color || "").trim(),
-        Array.isArray(chip.bar_thresholds) ? chip.bar_thresholds : [],
-        chip.bar_threshold_mode || "solid",
-      );
-      classes.push("chip-bar-type");
-      const scale = (parseFloat(g.pct) / 100).toFixed(4);
-      const fillStyles = [`--awc-bar-scale:${scale}`];
-      if (g.barGradient)
-        fillStyles.push(
-          `--awc-bar-gradient:linear-gradient(to right, ${g.barGradient})`,
-        );
-      else if (g.effectiveColor)
-        fillStyles.push(`--awc-bar-color:${g.effectiveColor}`);
-      barHtml = `<div class="chip-bar" style="--awc-bar-h:${barH}px;--awc-bar-gap:${barGap}px"><div class="chip-bar-track"></div><div class="chip-bar-fill" data-bar-idx="${idx}" style="${escapeHtmlAttr(fillStyles.join(";"))}"></div></div>`;
-    }
-    const chipAlignRaw = (chip.align || "").toString().toLowerCase().trim();
-    const chipAlignClass = ["start", "center", "end", "spread"].includes(
-      chipAlignRaw,
-    )
-      ? chipAlignRaw
-      : "";
-    if (chipAlignClass) classes.push(`align-${chipAlignClass}`);
+
+    const isFree = lowerText(chip.position) === "custom";
     const isBehind = chip.behind_effects === true;
-    if (isBehind) classes.push("behind");
-    if (chip.chip_round === true) classes.push("chip-round");
-    const style = inlineStyles.length
-      ? ` style="${escapeHtmlAttr(inlineStyles.join(";"))}"`
-      : "";
-    const loaderHtml = fcLoading
-      ? '<div class="chip-loader"><span></span><span></span><span></span></div>'
-      : "";
-    let chipHtml = `<div class="${classes.join(" ")}" data-idx="${idx}"${style}>${loaderHtml}${iconHtml}${nameHtml}${valHtml}${barHtml}</div>`;
-    if (isRingType) {
-      chipHtml = `<div class="chip-ring-wrap${hasSegments ? " has-segments" : ""}${fcLoading ? " chip-loading" : ""}" data-idx="${idx}" style="${escapeHtmlAttr(ringWrapStyle)}">${ringHtml}${chipHtml}</div>`;
+    const width = cssSize(chip.width);
+    const filled = chip.background !== undefined ? chip.background : rowBg;
+    const iconFilled = chip.icon_background ?? this._config.chip_icon_background;
+    const align = oneOf(chip.align, CHIP_ALIGNS, "");
+    const anyRuns = runs("value") || runs("label") || runs("sub");
+    const classes = Object.entries({
+      [`overflow-${overflow.value}`]: true,
+      "overflow-marquee": anyRuns,
+      "marquee-both": runs("label") && runs("value"),
+      "marquee-label": runs("label") && !runs("value"),
+      "marquee-value": runs("value") && !runs("label"),
+      "chip-loading": reading.loading,
+      "has-sub": subBelow && showValue,
+      "no-icon": !showIcon,
+      "no-name": !nameHtml,
+      "empty-name": nameHtml && isEnhanced && !name,
+      "icon-only": !showLabel && !showValue,
+      [`format-${format}`]: isEnhanced,
+      "chip-ring": chip.type === "ring",
+      "chip-bar-type": chip.type === "bar",
+      "chip-sunpath-type": sunPath,
+      "has-icon-bg": iconFilled === true,
+      "no-icon-bg": iconFilled === false,
+      "with-bg": filled,
+      [bgStyle]: filled || iconFilled === true,
+      [`align-${align}`]: align,
+      behind: isBehind,
+      "chip-round": chip.chip_round === true,
+    })
+      .filter(([, on]) => on)
+      .map(([className]) => className);
+
+    const gauge = this._chipGauge(chip, hass, reading);
+    const loader = reading.loading ? `<div class="chip-loader">${"<span></span>".repeat(3)}</div>` : "";
+    let html =
+      `<div class="chip ${classes.join(" ")}" data-idx="${idx}"${styleAttr(this._chipStyles(chip, width, isFree, overflow.sub))}>` +
+      `${loader}${showIcon ? `<span class="chip-icon">${icon.html}</span>` : ""}${nameHtml}${valueHtml}${gauge.bar}</div>`;
+    if (chip.type === "ring") {
+      const wrap = ["chip-ring-wrap", gauge.isScale && "has-segments", reading.loading && "chip-loading"];
+      html = `<div class="${wrap.filter(Boolean).join(" ")}" data-idx="${idx}"${styleAttr(gauge.ring)}><div class="chip-ring-track"></div>${html}</div>`;
     }
-    const sig = `${idx}|${formatted}|${unit}|${iconValue}|${iconStrategy}|${showIcon}|${showLabel}|${showValue}|${overflowMode}|${labelOverflow}|${marqueeSpeed}|${marqueeRtl}|${width}|${height}|${nameSig}|${effectiveBg}|${bgStyle}|${effectiveFormat}|${iconBg != null ? iconBg : ""}|${isFree}|${posAnchor}|${posX}|${posY}|${effectiveBgColor}|${effectiveIconBgColor}|${chip.padding != null ? chip.padding : ""}|${chip.text_size || ""}|${chip.label_size || ""}|${chip.inner_gap || ""}|${chip.text_gap || ""}|${chip.icon_size || ""}|${chip.icon_padding || ""}|${chipAlignClass}|${subValueSig}|${chip.sub_value_position || ""}|${chip.sub_value_format != null ? chip.sub_value_format : ""}|${chip.sub_value_size || ""}|${chip.sub_value_weight || ""}|${chip.sub_value_overflow || ""}|${chip.hide_sub_value || ""}|${isBehind}|${useFancyUnit}|${chip.value_weight || ""}|${chip.label_weight || ""}|${chip.chip_round || ""}|${chip.type || ""}|${chip.ring_min != null ? chip.ring_min : ""}|${chip.ring_max != null ? chip.ring_max : ""}|${chip.ring_color || ""}|${chip.ring_width || ""}|${chip.ring_gap || ""}|${chip.ring_threshold_mode || ""}|${thresholdSig(chip.ring_thresholds)}|${chip.bar_min != null ? chip.bar_min : ""}|${chip.bar_max != null ? chip.bar_max : ""}|${chip.bar_color || ""}|${chip.bar_height || ""}|${chip.bar_gap || ""}|${chip.bar_threshold_mode || ""}|${thresholdSig(chip.bar_thresholds)}|${gaugeSig}|${sunPath ? `sp:${sunPath.night}|${sunPath.t.toFixed(3)}|${+sunPath.from}|${+sunPath.to}|${chip.date_format || ""}` : ""}`;
-    return {
-      html: chipHtml,
-      sig,
-      sensorObj,
-      iconStrategy,
-      showIcon,
+    const place = {
       isFree,
       isBehind,
-      posAnchor,
-      posX,
-      posY,
+      posAnchor: (isFree && chip.position_anchor) || "top-left",
+      posX: String((isFree && chip.position_x) || 0).trim(),
+      posY: String((isFree && chip.position_y) || 0).trim(),
       width,
+    };
+    return {
+      ...place,
       idx,
+      html,
+      sig: `${idx}|${Object.values(place).join("|")}|${html}`,
+      isEnhanced,
+      iconEntity: showIcon ? icon.entity : null,
       // For the temperature curve over the forecast chips.
-      fcEntry: isForecast ? fcEntry : null,
-      fcUnit: isForecast ? unit : "",
+      fcEntry: reading.entry,
+      fcUnit: chip.forecast ? reading.unit : "",
       attribute: chip.attribute || "",
     };
+  }
+  // False for a chip that stays away: no entity, hidden by its conditions, or
+  // nothing to show in the place it has.
+  _chipHasContent(chip, idx, hass) {
+    if (!chip.entity || (this._chipVis && this._chipVis[idx] === false)) return false;
+    // Only a layout's own chips leave when the weather service does not report
+    // their value; yours show N/A, so you notice.
+    const needsValue = chip._layoutOptional && chip.attribute;
+    if (!chip.forecast) return !needsValue || attributesOf(hass, chip.entity)[chip.attribute] != null;
+    const data = this._fcData.get(forecastKey(chip));
+    if (!data || !data.processed.length) return true;
+    // A forecast shorter than the chip asks for has no entry for it: the chip
+    // stays away instead of showing the last entry a second time.
+    const entry = data.processed[forecastOffset(chip)];
+    return !!entry && (!needsValue || entry[chip.attribute] != null);
+  }
+  // The value of a chip: text and unit to show, and what they come from.
+  _chipReading(chip, hass, lang) {
+    if (chip.forecast) {
+      const { text, unit, entry, loading } = this._readForecast(hass, chip, lang);
+      const reading = { text, unit, entry, loading: !!loading, raw: entry && entry[chip.attribute], icon: "" };
+      return this._withBearing(chip, hass, reading);
+    }
+    const { text, raw } = this._readEntity(hass, chip.entity, chip.attribute, chip.date_format);
+    const attributes = attributesOf(hass, chip.entity);
+    // Home Assistant's text brings the unit along. A number with its own count
+    // of decimals is written by the card, so it needs the unit again.
+    const written = this._withPrecision(chip, lang, raw, "");
+    const haUnit = chip.attribute
+      ? unitInText(text) || attributes[`${chip.attribute}_unit`]
+      : attributes.unit_of_measurement;
+    const unit = (written && haUnit) || "";
+    const reading = { text: written || text, unit, raw, entry: null, loading: false, icon: "" };
+    return this._withBearing(chip, hass, reading);
+  }
+  // Wind direction chips: compass point, a turning icon and the wind speed.
+  _withBearing(chip, hass, reading) {
+    if (!(chip.bearing_format || chip.bearing_icon || chip.bearing_speed) || !isBearingChip(chip, hass)) return reading;
+    const lang = editorLanguage(hass);
+    const { entry } = reading;
+    const raw = chip.forecast ? entry && entry.wind_bearing : reading.raw;
+    const known = Number.isFinite(parseFloat(raw));
+    let { text, unit } = reading;
+    if (chip.bearing_format)
+      ({ formatted: text, unit } = formatBearingValue(raw, chip.bearing_format, lang, text, unit));
+    const icon = BEARING_ICONS.includes(chip.bearing_icon) ? bearingIconSvg(chip.bearing_icon, parseFloat(raw)) : "";
+    // Home Assistant formats wind_bearing without a unit. Plain degree chips
+    // keep the bare number as before; next to the turning icon or the speed
+    // it gets its degree sign.
+    const isPlain = chip.bearing_format !== "cardinal" && chip.bearing_format !== "both";
+    if (known && isPlain && !unit && (icon || chip.bearing_speed === true) && !/°\s*$/.test(text)) text = `${text}°`;
+    // The speed comes from the same weather entity, with its own unit. Live
+    // chips use your own wind speed sensor when one is set, then also on a
+    // wind direction sensor chip. Only next to a known direction, never after
+    // N/A.
+    const ownSpeed = !chip.forecast && !!this._config.wind_speed_entity && this._sceneAttrs;
+    const speedAttrs = ownSpeed || attributesOf(hass, chip.entity);
+    const hasSpeed = chip.bearing_speed === true && known && (chip.attribute === "wind_bearing" || ownSpeed);
+    const speed = hasSpeed ? parseFloat(chip.forecast ? entry.wind_speed : speedAttrs.wind_speed) : NaN;
+    if (Number.isFinite(speed)) {
+      const gap = /^[°%]/.test(unit) ? "" : " ";
+      text = `${text}${unit && gap + unit} · ${numberText(speed, lang)} ${speedAttrs.wind_speed_unit || "km/h"}`;
+      unit = "";
+    }
+    return { ...reading, text, unit, icon };
+  }
+  // The icon as markup. entity: the state object Home Assistant's own icon
+  // element needs, for a chip that shows an entity without an icon of its own.
+  _chipIcon(chip, hass, { entry, icon: bearingIcon }, weatherState) {
+    if (bearingIcon) return { html: bearingIcon, entity: null };
+    const haIcon = (name) => ({ html: `<ha-icon icon="${escapeHtmlAttr(name)}"></ha-icon>`, entity: null });
+    const weatherIcon = (state) => WEATHER_ICONS[state] || WEATHER_ICONS.default;
+    const condition = entry && entry.condition;
+    const own = chip.icon;
+    if (own) {
+      const file = own === "weather" ? condition || weatherState : own;
+      if (!chip.icon_path) return haIcon(own === "weather" ? weatherIcon(file) : own);
+      const folder = chip.icon_path.replace(/\/?$/, "/");
+      const src = `${folder}${file}${file.includes(".") ? "" : ".svg"}`;
+      return { html: `<img class="custom-bottom-icon" src="${escapeHtmlAttr(src)}" />`, entity: null };
+    }
+    const known = chip.attribute && readingIcon(chip.attribute, !!chip.forecast);
+    if (known) return haIcon(known);
+    if (condition) return haIcon(weatherIcon(condition));
+    const entity = hass.states[chip.entity];
+    if (entity && !chip.forecast && !chip.attribute)
+      return { html: "<ha-state-icon></ha-state-icon>", entity };
+    return haIcon("mdi:information-outline");
+  }
+  // The label, by rank: another entity, a value of the same forecast entry,
+  // your text, the layout's word, and what fits the chip by itself.
+  _chipName(chip, hass, lang, entry, sunPath) {
+    if (chip.name_sensor) return `${this._readEntity(hass, chip.name_sensor, chip.name_attribute).text}`;
+    const fromEntry = entry && chip.name_attribute ? entry[chip.name_attribute] : undefined;
+    if (fromEntry !== undefined && fromEntry !== null) {
+      const value = numeric(fromEntry);
+      if (!Number.isFinite(value)) return String(fromEntry);
+      const text = this._withPrecision(chip, lang, value, numberText(value, lang));
+      return `${text} ${readingUnit(chip.name_attribute, attributesOf(hass, chip.entity))}`.trim();
+    }
+    const own = String(chip.name || "").trim();
+    if (own) return own;
+    const translate = makeTranslator(lang);
+    if (chip._layoutLabel) {
+      const entity = hass.states[chip.entity];
+      const haName =
+        entity && typeof hass.formatEntityAttributeName === "function"
+          ? hass.formatEntityAttributeName(entity, chip.attribute)
+          : "";
+      const word = layoutChipLabel(haName, chip.attribute, chip._layoutLabel, lang, translate);
+      if (word) return word;
+    }
+    if (sunPath) return translate(sunPath.night ? "Night" : "Daylight");
+    if (entry && entry.datetime)
+      return forecastLabel(entry.datetime, chip.forecast !== "hourly", lang, hass.locale, chip.date_format);
+    return "";
+  }
+  // The second value of a chip, from another entity or from the same forecast
+  // entry. sub_value_format replaces the unit and is attached without a space.
+  _chipSubValue(chip, hass, lang, entry) {
+    if (chip.hide_sub_value === true) return "";
+    const { sub_value_entity: id, sub_value_attribute: attribute, sub_value_format: ending } = chip;
+    const hasEnding = ending !== undefined && ending !== null;
+    if (id) return `${this._readEntity(hass, id, attribute).text}${hasEnding ? ending : ""}`;
+    const raw = entry && attribute ? entry[attribute] : undefined;
+    if (raw === undefined || raw === null) return "";
+    const text = this._forecastText(chip, lang, raw);
+    if (hasEnding) return `${text}${ending}`;
+    return `${text} ${readingUnit(attribute, attributesOf(hass, chip.entity))}`.trim();
+  }
+  _chipValueHtml(chip, hass, lang, { text, unit, raw }) {
+    const attributes = attributesOf(hass, chip.entity);
+    const ownUnit = optionText(chip.unit_format);
+    const isTemperature = !chip.attribute || chip.attribute === "temperature";
+    if (chip.fancy_unit === true && isTemperature && !chip.forecast) {
+      // fancy_unit: the number large, its unit small and raised. A weather
+      // entity shows its temperature, whatever its state says.
+      const isWeather = attributes.temperature !== undefined;
+      const value = isWeather ? attributes.temperature : raw;
+      const haUnit = (isWeather && attributes.temperature_unit) || attributes.unit_of_measurement || "";
+      let number = text;
+      if (isWeather && Number.isFinite(numeric(value))) {
+        const haText = hass.formatEntityAttributeValue(hass.states[chip.entity], "temperature");
+        number = this._withPrecision(chip, lang, value, haText);
+      }
+      const hasDigits = chip.value_precision !== undefined && chip.value_precision !== null;
+      const system = (hass.config && hass.config.unit_system && hass.config.unit_system.temperature) || "";
+      const shownUnit = ownUnit || haUnit || (hasDigits ? system : "");
+      return `${escapeHtml(stripTrailingUnit(number, haUnit))}<span class="fancy-unit">${escapeHtml(shownUnit)}</span>`;
+    }
+    if (!ownUnit) return escapeHtml(unit ? `${text} ${unit}` : text);
+    // Home Assistant formats a live value with its unit ("12 °C"); unit_format
+    // replaces that unit instead of adding a second one ("12°").
+    const bare = chip.forecast || raw === null ? text : stripTrailingUnit(text, liveUnit(chip.attribute, attributes));
+    return escapeHtml(`${bare}${ownUnit}`);
+  }
+  // Ring and bar: ring and bar are the inline styles and the markup of the
+  // filled part, isScale tells that the ring shows its whole color scale.
+  _chipGauge(chip, hass, { text, raw, entry }) {
+    const kind = chip.type;
+    if (kind !== "ring" && kind !== "bar") return { bar: "" };
+    const option = (name, fallback) => {
+      const own = parseFloat(chip[`${kind}_${name}`]);
+      return Number.isFinite(own) ? own : fallback;
+    };
+    let source = raw;
+    if (chip.gauge_entity) source = this._readEntity(hass, chip.gauge_entity, chip.gauge_attribute).raw;
+    else if (entry && chip.gauge_attribute) source = entry[chip.gauge_attribute] ?? raw;
+    // The value itself, not its text: "1.234,5" is no number to a browser.
+    const number = numeric(source);
+    const fill = gaugeFill({
+      value: Number.isFinite(number) ? number : parseFloat(chip.gauge_entity ? source : text),
+      min: option("min", 0),
+      max: option("max", 100),
+      color: String(chip[`${kind}_color`] || "").trim(),
+      thresholds: chip[`${kind}_thresholds`],
+      mode: chip[`${kind}_threshold_mode`] || "solid",
+    });
+    if (kind === "ring") {
+      const look = fill.scale
+        ? `--awc-ring-gradient:conic-gradient(${fill.scale})`
+        : fill.color && `--awc-ring-color:${fill.color}`;
+      return {
+        bar: "",
+        isScale: fill.scale !== "",
+        ring: [`--awc-ring-pct:${fill.percent}%`, `--awc-ring-w:${option("width", 4)}px`, `--awc-ring-gap:${option("gap", 3)}px`, look],
+      };
+    }
+    const look = fill.filled
+      ? `--awc-bar-gradient:linear-gradient(to right, ${fill.filled})`
+      : fill.color && `--awc-bar-color:${fill.color}`;
+    const size = [`--awc-bar-h:${option("height", 4)}px`, `--awc-bar-gap:${option("gap", 4)}px`];
+    const inner = [`--awc-bar-scale:${(fill.percent / 100).toFixed(4)}`, look];
+    return {
+      bar: `<div class="chip-bar"${styleAttr(size)}><div class="chip-bar-track"></div><div class="chip-bar-fill"${styleAttr(inner)}></div></div>`,
+    };
+  }
+  // The chip's own look as inline styles.
+  _chipStyles(chip, width, isFree, subOverflow) {
+    const height = cssSize(chip.height);
+    const styles = [];
+    // The box of a freely placed chip has the width, the chip fills it.
+    if (width) styles.push(...["width", "max-width"].map((name) => `${name}:${isFree ? "100%" : width}`));
+    if (height) styles.push(`height:${height}`);
+    const padding = cssLengths(chip.padding);
+    if (padding) styles.push(`padding:${padding}`);
+    for (const [option, names, cardOption] of CHIP_VARS) {
+      const value = varValue(option, chip[option]) || (cardOption && optionText(this._config[cardOption]));
+      if (value) styles.push(...names.map((name) => `${name}:${value}`));
+    }
+    if (subOverflow === "clip" || subOverflow === "wrap") styles.push("--awc-sub-overflow:clip");
+    if (subOverflow === "wrap") styles.push("--awc-sub-wrap:normal", "--awc-sub-visible:visible");
+    return styles;
   }
   // image_folder: the first picture of the folder that exists for this
   // weather. undefined while a file is still being asked for, null for none.
@@ -3662,9 +2698,10 @@ class AtmosphericWeatherCard extends HTMLElement {
       }
       statusSrc = found;
     }
-    const baseSrc = isNight ? this._config.image_night : this._config.image_day;
-    const src = statusSrc || baseSrc || this._config.image_day || "";
-    if ((img.getAttribute("src") || "") === src) {
+    const { image_day: day, image_night: night } = this._config;
+    const src = statusSrc || (isNight && night) || day || "";
+    const shown = img.getAttribute("src") || "";
+    if (shown === src) {
       // Back to the shown image before the next one had loaded: drop that one.
       if (this._imgPending != null) {
         this._imgToken = (this._imgToken || 0) + 1;
@@ -3700,11 +2737,10 @@ class AtmosphericWeatherCard extends HTMLElement {
     this._startImageFade(src, ms);
   }
   _wireImage(img) {
-    img.onerror = () => {
-      img.style.opacity = "0";
-    };
+    const fade = (opacity) => Object.assign(img.style, { opacity });
+    img.onerror = () => fade("0");
     img.onload = () => {
-      img.style.opacity = "1";
+      fade("1");
       // The picture's shape: under image_max_width the slot keeps the whole
       // picture instead of a box with the picture shrunk inside it.
       const slot = this._elements && this._elements.imageSlot;
@@ -3782,247 +2818,170 @@ class AtmosphericWeatherCard extends HTMLElement {
     if (this._elements && this._elements.imageSlot)
       this._elements.imageSlot.hidden = !this._elements.img.getAttribute("src");
   }
+  // Running text is measured again whenever its chip changes size.
   _refreshMarqueeObservation() {
-    if (!this._marqueeObserver) {
+    if (!this._marqueeObserver)
       this._marqueeObserver = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          entry.target
-            .querySelectorAll(".awc-marquee-host")
-            .forEach((host) => this._measureMarqueeOne(host));
-        }
+        for (const { target } of entries)
+          for (const host of target.querySelectorAll(".awc-marquee-host")) this._measureMarqueeOne(host);
       });
-    }
     this._marqueeObserver.disconnect();
-    for (const bt of [this._elements && this._elements.chipsRow, this._elements && this._elements.chipsRow2]) {
-      if (!bt) continue;
-      bt.querySelectorAll(".chip.overflow-marquee").forEach((chip) =>
-        this._marqueeObserver.observe(chip),
-      );
-    }
-    const tw = this._elements && this._elements.textWrapper;
-    if (tw) {
-      tw.querySelectorAll(".chip-free .chip.overflow-marquee").forEach((chip) =>
-        this._marqueeObserver.observe(chip),
-      );
-    }
+    if (!this._elements) return;
+    for (const chip of this._elements.textWrapper.querySelectorAll(".chip.overflow-marquee"))
+      this._marqueeObserver.observe(chip);
   }
+  // Text too long for its place runs: the track holds it twice with a
+  // separator after each copy, and moves by exactly one half, so the loop has
+  // no seam. Text that fits stands still.
   _measureMarqueeOne(host) {
     const track = host.querySelector(".awc-marquee-track");
-    if (!track) return;
-    const rtl = host.dataset.rtl === "1";
-    host.classList.toggle("awc-marquee-rtl", rtl);
-    if (host.clientWidth === 0) return;
-    const firstText = track.querySelector(".awc-marquee-text");
-    if (!firstText) return;
-    const naturalWidth = firstText.offsetWidth;
-    const hostWidth = host.clientWidth;
-    const shouldAnimate = naturalWidth > hostWidth + 1;
-    if (shouldAnimate) {
-      if (track.childElementCount === 1) {
-        const sep1 = document.createElement("span");
-        sep1.className = "awc-marquee-sep";
-        const text2 = firstText.cloneNode(true);
-        const sep2 = document.createElement("span");
-        sep2.className = "awc-marquee-sep";
-        track.append(sep1, text2, sep2);
-      }
-      const loopWidth = track.scrollWidth / 2,
-        speed = Math.max(5, parseFloat(host.dataset.speed) || 30),
-        duration = Math.max(2, loopWidth / speed);
-      host.style.setProperty(
-        "--awc-marquee-duration",
-        `${duration.toFixed(2)}s`,
-      );
-      host.classList.add("is-animating");
-    } else {
-      while (track.childElementCount > 1) track.lastElementChild.remove();
-      host.classList.remove("is-animating");
+    const text = track && track.querySelector(".awc-marquee-text");
+    if (!text) return;
+    host.classList.toggle("awc-marquee-rtl", host.dataset.rtl === "1");
+    const room = host.clientWidth;
+    if (!room) return;
+    const runs = text.offsetWidth > room + 1;
+    if (!runs) {
+      if (track.children.length > 1) track.replaceChildren(text);
       host.style.removeProperty("--awc-marquee-duration");
+    } else {
+      if (track.children.length < 2) {
+        const separator = () => Object.assign(document.createElement("span"), { className: "awc-marquee-sep" });
+        track.append(separator(), text.cloneNode(true), separator());
+      }
+      const pxPerSecond = Math.max(parseFloat(host.dataset.speed) || 30, 5);
+      const seconds = Math.max(track.scrollWidth / 2 / pxPerSecond, 2);
+      host.style.setProperty("--awc-marquee-duration", `${seconds.toFixed(2)}s`);
     }
-  }
-  _computeVerticalVisHeight(
-    bt = this._elements && this._elements.chipsRow,
-    cfg = this._config,
-  ) {
-    if (!bt || !bt.children.length) return;
-    const visCount = parseInt(cfg.chip_area_scroll_count, 10);
-    if (!Number.isFinite(visCount) || visCount < 1) return;
-    const firstChip = bt.children[0];
-    if (!firstChip || firstChip.offsetHeight < 1) return;
-    const gap = parseFloat(getComputedStyle(bt).gap) || 8;
-    bt.style.setProperty(
-      "--awc-row-max-height",
-      `${firstChip.offsetHeight * visCount + gap * (visCount - 1)}px`,
-    );
+    host.classList.toggle("is-animating", runs);
   }
   // VISIBILITY, EVENTS & INITIALIZATION
-  _handleVisibilityChange(entries) {
-    const entry = entries[0],
-      wasVisible = this._isVisible;
-    this._isVisible = entry.isIntersecting;
-    if (this._elements && this._elements.root)
-      this._elements.root.classList.toggle("is-offscreen", !this._isVisible);
-    if (this._isVisible && !wasVisible) {
-      if (this._needsReinit) {
-        this._needsReinit = false;
-        try {
-          this._initParticles();
-        } catch (e) {
-          console.error("ATMO-WEATHER-CARD: _initParticles failed", e);
-        }
-        if (this._width > 0) this._lastInitWidth = this._width;
-      }
-      this._startAnimation();
-    } else if (!this._isVisible && wasVisible) {
-      this._stopAnimation();
+  // The animation runs only while the card is on the screen.
+  _handleVisibilityChange([{ isIntersecting }]) {
+    const appeared = isIntersecting && !this._isVisible;
+    const left = !isIntersecting && this._isVisible;
+    this._isVisible = isIntersecting;
+    if (this._elements) this._elements.root.classList.toggle("is-offscreen", !isIntersecting);
+    if (left) this._stopAnimation();
+    if (!appeared) return;
+    if (this._needsReinit) {
+      this._needsReinit = false;
+      this._rebuildScene();
+      if (this._width > 0) this._lastInitWidth = this._width;
+    }
+    this._startAnimation();
+  }
+  _rebuildScene(...size) {
+    try {
+      this._initParticles(...size);
+    } catch (e) {
+      console.error("ATMO-WEATHER-CARD: _initParticles failed", e);
     }
   }
   _handleTap(e) {
     e.stopPropagation();
-    const cfg = this._config;
-    const event = new CustomEvent("hass-action", {
-      bubbles: true,
-      composed: true,
-      detail: {
-        config: { entity: cfg.weather_entity, tap_action: cfg.card_tap_action },
-        action: "tap",
-      },
-    });
-    this.dispatchEvent(event);
+    this._fireAction(this._config.weather_entity, this._config.card_tap_action);
+  }
+  // Home Assistant runs the action, the card only names it.
+  _fireAction(entity, tap_action) {
+    this.dispatchEvent(
+      new CustomEvent("hass-action", {
+        detail: { action: "tap", config: { entity, tap_action } },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
   _handleChipClick(e) {
-    const chipEl = e.target.closest(".chip");
-    if (!chipEl) return;
-    const idx = parseInt(chipEl.dataset.idx, 10);
-    const chip = this._chips && this._chips[idx];
+    const el = e.target.closest(".chip");
+    const chip = el && this._chips && this._chips[Number(el.dataset.idx)];
     if (!chip || !chip.entity) return;
     e.stopPropagation();
-    const tapAction = chip.tap_action || { action: "more-info" };
-    const event = new CustomEvent("hass-action", {
-      bubbles: true,
-      composed: true,
-      detail: {
-        config: { entity: chip.entity, tap_action: tapAction },
-        action: "tap",
-      },
-    });
-    this.dispatchEvent(event);
+    this._fireAction(chip.entity, chip.tap_action || { action: "more-info" });
   }
+  // Builds the scene once the card knows the weather and its own size.
   _tryInitialize() {
-    if (this._initializationComplete) return;
-    if (!this._renderGate.hasFirstHass) return;
-    if (!this._renderGate.hasValidDimensions) return;
-    if (!this._cachedDimensions.width || !this._cachedDimensions.height) return;
+    const gate = this._renderGate;
+    const { width, height, dpr } = this._cachedDimensions;
+    if (this._initializationComplete || !gate.hasFirstHass || !gate.hasValidDimensions) return;
+    if (!width || !height) return;
     this._initializationComplete = true;
-    const w = this._cachedDimensions.width / this._cachedDimensions.dpr;
-    const h = this._cachedDimensions.height / this._cachedDimensions.dpr;
-    this._width = w;
-    this._lastInitWidth = w;
+    this._width = this._lastInitWidth = width / dpr;
     requestAnimationFrame(() => {
       if (!this.isConnected) return;
-      try {
-        this._initParticles(w, h);
-      } catch (e) {
-        console.error("ATMO-WEATHER-CARD: _initParticles failed", e);
-      }
+      this._rebuildScene(width / dpr, height / dpr);
       this._configureCloudBreathingTimer();
       this._checkRenderGate();
     });
   }
-  _updateCanvasDimensions(forceW = null, forceH = null) {
-    if (!this._elements || !this._elements.root || !this._ctxs) return false;
-    if (this._config.card_square && forceW === null) {
-      const currentW = this._elements.root.clientWidth;
-      if (currentW > 0 && Math.abs(this.clientHeight - currentW) > 1)
-        this.style.height = `${currentW}px`;
+  // The size it was told, or else the size it has on the page.
+  _cardSize(width, height) {
+    const { root } = this._elements;
+    return [width ?? root.clientWidth, height ?? root.clientHeight];
+  }
+  // Fits the canvases to the card. True when the scene has to be built again:
+  // for a real change of the size, not when a chip row wraps.
+  _updateCanvasDimensions(newWidth, newHeight) {
+    const { root } = this._elements || {};
+    if (!root || !this._ctxs) return false;
+    if (this._config.card_square && newWidth === undefined) {
+      const side = root.clientWidth;
+      if (side > 0 && Math.abs(this.clientHeight - side) > 1) this.style.height = `${side}px`;
     }
-    let scaledWidth,
-      scaledHeight,
-      dpr,
-      rawW = forceW !== null ? forceW : this._elements.root.clientWidth;
-    let rawH = forceH !== null ? forceH : this._elements.root.clientHeight;
-    if (rawW === 0 || rawH === 0) return false;
-    dpr = Math.min(window.devicePixelRatio || 1, this._perfDpr);
-    scaledWidth = rawW * dpr;
-    scaledHeight = rawH * dpr;
-    const totalPixels = scaledWidth * scaledHeight;
-    const maxPixels = this._perfMaxPixels || PERFORMANCE_CONFIG.MAX_PIXELS;
-    if (totalPixels > maxPixels) {
-      const scaleDown = Math.sqrt(maxPixels / totalPixels);
-      scaledWidth *= scaleDown;
-      scaledHeight *= scaleDown;
-      dpr *= scaleDown; // Lowers internal render res while keeping physical CSS size accurate
-    }
-    scaledWidth = Math.floor(scaledWidth);
-    scaledHeight = Math.floor(scaledHeight);
-    const widthChanged = this._cachedDimensions.width !== scaledWidth,
-      dprChanged = this._cachedDimensions.dpr !== dpr;
-    const heightDiff = Math.abs(this._cachedDimensions.height - scaledHeight);
-    if (!widthChanged && !dprChanged && heightDiff === 0) return false;
-    this._cachedDimensions = { width: scaledWidth, height: scaledHeight, dpr };
+    const [cssWidth, cssHeight] = this._cardSize(newWidth, newHeight);
+    if (!cssWidth || !cssHeight) return false;
+    // A very large card is drawn a little coarser, the page scales it up.
+    const wanted = Math.min(window.devicePixelRatio || 1, this._perfDpr);
+    const budget = this._perfMaxPixels || PERFORMANCE_CONFIG.MAX_PIXELS;
+    const share = budget / (cssWidth * wanted * cssHeight * wanted);
+    const coarser = share < 1 ? Math.sqrt(share) : 1;
+    const [width, height] = [cssWidth, cssHeight].map((size) => Math.floor(size * wanted * coarser));
+    const dpr = wanted * coarser;
+    const old = this._cachedDimensions;
+    const grown = Math.abs(old.height - height);
+    const isOther = old.width !== width || old.dpr !== dpr;
+    if (!isOther && !grown) return false;
+    this._cachedDimensions = { width, height, dpr };
     this._updateCompassScale();
-    for (const k of ["bg", "mid", "fg"]) {
-      const canvas = this._elements[k],
-        ctx = this._ctxs[k];
-      if (
-        !canvas ||
-        !ctx ||
-        (canvas.width === scaledWidth && canvas.height === scaledHeight)
-      )
-        continue;
-      canvas.width = scaledWidth;
-      canvas.height = scaledHeight;
-      canvas.style.width = `${forceW !== null ? forceW : scaledWidth / dpr}px`;
-      canvas.style.height = `${forceH !== null ? forceH : scaledHeight / dpr}px`;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.scale(dpr, dpr);
+    for (const layer of ["bg", "mid", "fg"]) {
+      const { [layer]: canvas } = this._elements;
+      const { [layer]: ctx } = this._ctxs;
+      if (!canvas || !ctx || (canvas.width === width && canvas.height === height)) continue;
+      Object.assign(canvas, { width, height });
+      canvas.style.width = `${newWidth ?? width / dpr}px`;
+      canvas.style.height = `${newHeight ?? height / dpr}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingQuality = "high";
     }
-    if (scaledWidth > 0 && scaledHeight > 0) {
-      const cssW = scaledWidth / dpr,
-        cssH = scaledHeight / dpr,
-        celestial = this._getCelestialPosition(cssW, cssH);
-      const dx2 = Math.max(celestial.x, cssW - celestial.x),
-        dy2 = Math.max(celestial.y, cssH - celestial.y);
-      const glowRadius = Math.ceil(Math.sqrt(dx2 * dx2 + dy2 * dy2) * 0.3);
-      this._elements.root.style.setProperty("--c-x", `${celestial.x}px`);
-      this._elements.root.style.setProperty("--c-y", `${celestial.y}px`);
-      this._elements.root.style.setProperty("--c-r", `${glowRadius}px`);
+    if (width > 0 && height > 0) {
+      // The glow in the stylesheet follows the sun: a third of the way to the
+      // corner that is farthest from it.
+      const [w, h] = [width / dpr, height / dpr];
+      const { x, y } = this._getCelestialPosition(w, h);
+      const reach = Math.ceil(Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * 0.3);
+      for (const [name, value] of Object.entries({ x, y, r: reach })) root.style.setProperty(`--c-${name}`, `${value}px`);
       this._renderGate.hasValidDimensions = true;
       this._checkRenderGate();
     }
-    // The canvases always follow the card; the scene is only rebuilt for a
-    // real size change, not when a chip row wraps.
-    return widthChanged || dprChanged || heightDiff >= 60 * dpr;
+    return isOther || grown >= 60 * dpr;
   }
+  // Builds the scene again once the size has settled.
   _scheduleParticleReinit() {
+    clearTimeout(this._resizeDebounceTimer);
     this._pendingResize = true;
-    if (this._resizeDebounceTimer) clearTimeout(this._resizeDebounceTimer);
     this._resizeDebounceTimer = setTimeout(() => {
       this._resizeDebounceTimer = null;
-      if (this._lastInitWidth > 0 && this._cachedDimensions.width > 0) {
-        const currentCSSWidth =
-          this._cachedDimensions.width / this._cachedDimensions.dpr;
-        const diff = Math.abs(currentCSSWidth - this._lastInitWidth);
-        const heightDiff = Math.abs(
-          this._cachedDimensions.height / this._cachedDimensions.dpr -
-            (this._lastInitHeight || 0),
-        );
-        if (diff < 100 && heightDiff < 60) {
-          this._pendingResize = false;
-          return;
-        }
-      }
-      if (this._pendingResize && this._stateInitialized) {
+      const { width, height, dpr } = this._cachedDimensions;
+      const wider = Math.abs(width / dpr - this._lastInitWidth);
+      const taller = Math.abs(height / dpr - (this._lastInitHeight || 0));
+      if (this._lastInitWidth > 0 && width > 0 && wider < 100 && taller < 60) {
         this._pendingResize = false;
-        if (this._elements && this._elements.root)
-          this._lastInitWidth = this._elements.root.clientWidth;
-        try {
-          this._initParticles();
-        } catch (e) {
-          console.error("ATMO-WEATHER-CARD: _initParticles failed", e);
-        }
+        return;
       }
+      if (!this._pendingResize || !this._stateInitialized) return;
+      this._pendingResize = false;
+      if (this._elements && this._elements.root) [this._lastInitWidth] = this._cardSize();
+      this._rebuildScene();
     }, PERFORMANCE_CONFIG.RESIZE_DEBOUNCE_MS);
   }
   _checkRenderGate() {
@@ -4138,18 +3097,11 @@ class AtmosphericWeatherCard extends HTMLElement {
     }
   }
   // PARTICLE FACTORY
-  _initParticles(forceW = null, forceH = null) {
+  _initParticles(...size) {
     if (!this._elements || !this._elements.root) return;
-    let w, h;
-    if (forceW !== null && forceH !== null) {
-      w = forceW;
-      h = forceH;
-    } else {
-      w = this._elements.root.clientWidth;
-      h = this._elements.root.clientHeight;
-    }
+    const [w, h] = this._cardSize(...size);
     const p = this._params;
-    if (w === 0 || h === 0 || !p) return;
+    if (!w || !h || !p) return;
     this._lastInitHeight = h;
     this._clearAllParticles();
     const fx = this._perfEffects,
@@ -4847,14 +3799,7 @@ class AtmosphericWeatherCard extends HTMLElement {
         brightness = tp[2] + Math.random() * tp[3];
       const twinkleSpeed = tp[4] + Math.random() * tp[5],
         k = Math.random();
-      const pc =
-        k < palette[0][0]
-          ? palette[0]
-          : k > palette[1][0]
-            ? palette[2]
-            : palette[1];
-      const rgb = hslToRgb(pc[1], pc[2], pc[3]);
-      const fillStr = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+      const { rgb, css: fillStr } = starColor(palette, k);
       const star = {
         x,
         y,
@@ -4912,27 +3857,9 @@ class AtmosphericWeatherCard extends HTMLElement {
           cx,
           refSize * star._haloOuterR,
         );
-        if (isUltra && !isGolden) {
-          hg.addColorStop(
-            0,
-            `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${haloAlpha})`,
-          );
-          hg.addColorStop(
-            0.25,
-            `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${haloAlpha * 0.6})`,
-          );
-          hg.addColorStop(
-            0.55,
-            `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${haloAlpha * 0.2})`,
-          );
-          hg.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
-        } else {
-          hg.addColorStop(
-            0,
-            `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${haloAlpha})`,
-          );
-          hg.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
-        }
+        // Ultra fades the halo out in more steps, bright close to the star.
+        const fade = isUltra && !isGolden ? [[0, 1], [0.25, 0.6], [0.55, 0.2], [1, 0]] : [[0, 1], [1, 0]];
+        for (const [at, share] of fade) hg.addColorStop(at, `rgba(${rgb.slice(0, 3)},${haloAlpha * share})`);
         hCtx.fillStyle = hg;
         hCtx.beginPath();
         hCtx.arc(cx, cx, refSize * star._haloOuterR, 0, TWO_PI);
@@ -5007,14 +3934,7 @@ class AtmosphericWeatherCard extends HTMLElement {
       const op = (0.22 + falloff * 0.28) * (0.7 + Math.random() * 0.3),
         qOp = ((op * 20 + 0.5) | 0) / 20,
         k = Math.random();
-      const pc =
-        k < palette[0][0]
-          ? palette[0]
-          : k > palette[1][0]
-            ? palette[2]
-            : palette[1];
-      const rgb = hslToRgb(pc[1], pc[2], pc[3]);
-      const fillStr = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+      const { css: fillStr } = starColor(palette, k);
       const key = fillStr + "|" + qOp;
       let batch = dustBatches.get(key);
       if (!batch) {
@@ -5047,14 +3967,7 @@ class AtmosphericWeatherCard extends HTMLElement {
       const dist = Math.abs(spread) * 2;
       const falloff = Math.max(0, 1 - dist * dist);
       const k = Math.random();
-      const pc =
-        k < palette[0][0]
-          ? palette[0]
-          : k > palette[1][0]
-            ? palette[2]
-            : palette[1];
-      const rgb = hslToRgb(pc[1], pc[2], pc[3]);
-      const fillStr = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+      const { css: fillStr } = starColor(palette, k);
       const size = 0.8 + Math.random() * 0.6 + falloff * 0.6;
       const op = Math.min(
         1,
@@ -6153,9 +5066,6 @@ class AtmosphericWeatherCard extends HTMLElement {
   _drawCelestialClouds(ctx, w, h, effectiveWind) {
     drawCelestialClouds(this, ctx, w, h, effectiveWind);
   }
-  _drawClouds(ctx, cloudList, w, h, effectiveWind) {
-    drawClouds(this, ctx, cloudList, w, h, effectiveWind);
-  }
   _drawStars(ctx, w, h, dpr) {
     drawStars(this, ctx, w, h, dpr);
   }
@@ -6182,9 +5092,6 @@ class AtmosphericWeatherCard extends HTMLElement {
   }
   _drawFog(ctx, w) {
     drawFog(this, ctx, w);
-  }
-  _drawWindVapor(ctx, w, h, effectiveWind) {
-    drawWindVapor(this, ctx, w, h, effectiveWind);
   }
   _drawBirds(ctx, w, h) {
     drawBirds(this, ctx, w, h);
@@ -6317,11 +5224,10 @@ class AtmosphericWeatherCard extends HTMLElement {
 const CARD_NAME = "atmo-weather-card";
 // Offered in the card picker. Home brings its own house until you add yours.
 const LAYOUT_LABELS = Object.freeze({ standard: "Standard", compact: "Compact", wide: "Wide", home: "Home", panel: "Panel" });
-window.customCards = window.customCards || [];
 
 if (!customElements.get(CARD_NAME)) {
-  customElements.define(CARD_NAME, AtmosphericWeatherCard);
-  window.customCards.push({
+  customElements.define(CARD_NAME, AtmoWeatherCard);
+  (window.customCards ??= []).push({
     type: CARD_NAME,
     name: "Atmo Weather Card",
     description:

@@ -1587,12 +1587,9 @@ export function drawComets(card, ctx, w, h, trailCapComet) {
     }
     const opacity = Math.min(1, c.life) * fadeOpacity;
     if (!c._g) {
-      const r = c.size * 4;
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-      g.addColorStop(0, `rgba(${c._coreRgb},1)`);
-      g.addColorStop(0.4, `rgba(${c._glowRgb},0.4)`);
-      g.addColorStop(1, `rgba(${c._glowRgb},0)`);
-      c._g = g;
+      c._g = ctx.createRadialGradient(0, 0, 0, 0, 0, c.size * 4);
+      for (const [at, rgb, alpha] of [[0, c._coreRgb, 1], [0.4, c._glowRgb, 0.4], [1, c._glowRgb, 0]])
+        c._g.addColorStop(at, `rgba(${rgb},${alpha})`);
     }
     ctx.globalAlpha = opacity;
     ctx.translate(c.x, c.y);

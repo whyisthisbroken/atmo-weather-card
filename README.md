@@ -54,7 +54,8 @@ If the Marketplace replies that the repository is already in the Marketplace, th
    ├── atmo-weather-card-editor.js
    ├── figtree-latin-wght-normal.woff2
    ├── figtree-latin-ext-wght-normal.woff2
-   └── figtree-LICENSE.txt
+   ├── figtree-LICENSE.txt
+   └── house-*.webp (the house of the Home layout, six pictures)
    ```
 
 3. **Add the resource** under **Settings** → **Dashboards** → **⋮** → **Resources** ([open in your Home Assistant](https://my.home-assistant.io/redirect/lovelace_resources/)):
@@ -121,4 +122,4 @@ Every option, with examples that run live in your browser, is on the **[document
 
 ---
 
-<sub>MIT License, see [LICENSE](./LICENSE). Based on the original `atmospheric-weather-card` by `shpongledsummer`, see [Maintenance & Archive Info](MAINTENANCE.md). Parts of the development use AI-assisted coding.</sub>
+<sub>MIT License, see [LICENSE](./LICENSE). Project status and development notes are in [Maintenance](MAINTENANCE.md). Parts of the development use AI-assisted coding.</sub>

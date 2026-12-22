@@ -15,12 +15,7 @@ export const COMPASS_STYLES = Object.freeze([
 ]);
 export const COMPASS_POSITIONS = Object.freeze([
   "auto",
-  "top-left",
-  "top-center",
-  "top-right",
-  "bottom-left",
-  "bottom-center",
-  "bottom-right",
+  ...["top", "bottom"].flatMap((edge) => ["left", "center", "right"].map((side) => `${edge}-${side}`)),
 ]);
 // Smallest scale per style on low cards. The arrow is thin, so it keeps its
 // full size to stay readable on a pale sky.

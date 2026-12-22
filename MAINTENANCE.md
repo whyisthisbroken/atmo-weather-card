@@ -4,16 +4,6 @@
 
 **Availability:** Listed in the catalog of the [Home Assistant Marketplace](README.md#installation) since November 2026, for easy installation and updates. See the [Installation Guide](README.md#installation) for setup instructions.
 
-## Project History
-
-**Atmo Weather Card** began as a preserved copy of the original `atmospheric-weather-card`, created by `shpongledsummer`.
-
-After the original author stepped away and deleted both their GitHub account and the original repository, this project kept the original work available to the community.
-
-Since then, it has evolved into **Atmo Weather Card**: an independently maintained project built on the original foundation.
-
-The original creator is now active again as [hazymorning](https://github.com/hazymorning) and continues their work with [Origami Weather](https://github.com/hazymorning/origami_weather).
-
 ## Development
 
 Source code lives in `src/`. `dist/` is generated and committed, because the Marketplace and manual installs use it. The build also copies it to `docs/`, the GitHub Pages site. Do not edit `dist/` by hand.

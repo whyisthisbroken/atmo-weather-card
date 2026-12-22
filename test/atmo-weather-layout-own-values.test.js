@@ -117,8 +117,8 @@ test("the Hide switch of the second value shows only with a second value, and wo
     const { editor, emitted } = await mountEditor({ type: "custom:atmo-weather-card", weather_entity: "weather.home", chips: [chip] });
     editor._openPanel = "chips";
     editor._expandedChip = 0;
-    editor._acc_open_0 = "text";
-    editor._text_acc_0 = "text_sub";
+    editor._chipTabs[0] = "text";
+    editor._chipFolds[0] = "text_sub";
     editor.requestUpdate();
     await editor.updateComplete;
     return { editor, emitted, sw: editor.shadowRoot.querySelector('ha-switch[data-key="hide_sub_value"]') };

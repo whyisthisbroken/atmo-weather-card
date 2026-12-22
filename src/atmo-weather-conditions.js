@@ -1,6 +1,7 @@
 // Visibility conditions for chips. Same format and meaning as the
 // `visibility` list of Home Assistant cards: state, numeric_state, screen,
 // user, time, and/or/not, plus the legacy form without `condition`.
+import { formatter } from "./atmo-weather-helpers.js";
 
 const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -81,7 +82,7 @@ function parseTime(text) {
 // Seconds since midnight and the weekday, in the time zone HA shows.
 export function clockAt(date, timeZone) {
   try {
-    const parts = new Intl.DateTimeFormat("en-US", {
+    const parts = formatter(Intl.DateTimeFormat, "en-US", {
       timeZone: timeZone || undefined,
       hourCycle: "h23",
       weekday: "short",

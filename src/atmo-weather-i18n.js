@@ -1,6 +1,25 @@
-// Editor translations. Keys are the English texts; a missing entry falls back
-// to English, so the editor never shows an empty label.
-import { TRANSLATIONS } from "./atmo-weather-i18n-strings.js";
+// Translations. Keys are the English texts; a missing entry falls back to
+// English, so there never is an empty label.
+
+// The few words the card itself shows. The editor brings hundreds more
+// (atmo-weather-i18n-strings.js) and adds them with addTranslations(), so a
+// dashboard does not load them.
+const TRANSLATIONS = {
+  de: {
+    Night: "Nacht",
+    Daylight: "Tageslicht",
+    Humidity: "Luftfeuchte",
+    Wind: "Wind",
+    Pressure: "Luftdruck",
+    "UV index": "UV-Index",
+    Rain: "Regen",
+    Sunset: "Sonnenuntergang",
+  },
+};
+// rows: [English, German]
+export function addTranslations(rows) {
+  Object.assign(TRANSLATIONS.de, Object.fromEntries(rows));
+}
 
 export const EDITOR_LANGUAGES = Object.freeze(["en", "de"]);
 

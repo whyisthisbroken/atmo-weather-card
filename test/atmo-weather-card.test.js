@@ -22,10 +22,10 @@ globalThis.customElements = {
 
 await import("../src/atmo-weather-card.js");
 
-const AtmosphericWeatherCard = registeredElements.get("atmo-weather-card");
+const AtmoWeatherCard = registeredElements.get("atmo-weather-card");
 
 function createSetterCard(config) {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   card._config = config;
   card._chips = [{ entity: "sensor.missing", attribute: "temperature" }];
   card._customCardElements = [];
@@ -51,7 +51,7 @@ function createSetterCard(config) {
 }
 
 test("missing card_style defaults to standalone", () => {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   card._config = {};
   card._isThemeDark = false;
   card._isTimeNight = false;
@@ -61,7 +61,7 @@ test("missing card_style defaults to standalone", () => {
 });
 
 test("advanced cloud effects use tier defaults and explicit overrides", () => {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   card._config = {};
   card._elements = {
     root: {
@@ -98,7 +98,7 @@ test("advanced cloud effects use tier defaults and explicit overrides", () => {
 });
 
 test("overcast weather blocks celestial transients", () => {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   card._config = {};
   card._isThemeDark = true;
   card._isTimeNight = true;
@@ -118,7 +118,7 @@ test("overcast weather blocks celestial transients", () => {
 });
 
 test("only configured overcast states block celestial transients", () => {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   card._config = {};
   card._isThemeDark = true;
   card._isTimeNight = true;
@@ -147,7 +147,7 @@ test("only configured overcast states block celestial transients", () => {
 });
 
 test("cloud bake debounce queues a rapid follow-up request", () => {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   card._renderState = {};
   card._lastBakeTime = null;
   card._pendingBakeRequested = false;
@@ -171,7 +171,7 @@ test("cloud bake debounce queues a rapid follow-up request", () => {
 });
 
 test("connectedCallback restarts forecast subscriptions", () => {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   let syncs = 0;
   card._syncFc = () => syncs++;
   card._resizeObserver = {};
@@ -187,7 +187,7 @@ test("connectedCallback restarts forecast subscriptions", () => {
 });
 
 test("bar chip escapes configured colors", () => {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   card._config = {};
   card._fcData = new Map();
   card._entityErrors = new Map();
@@ -216,7 +216,7 @@ test("bar chip escapes configured colors", () => {
 });
 
 function createChipCard(config = {}) {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   card._config = config;
   card._fcData = new Map();
   card._entityErrors = new Map();
@@ -387,7 +387,7 @@ test("set hass skips work when the watched entities are unchanged", () => {
 });
 
 function applyConfig(config) {
-  const card = Object.create(AtmosphericWeatherCard.prototype);
+  const card = Object.create(AtmoWeatherCard.prototype);
   const slot = { style: { setProperty(name, value) { this[name] = value; } } };
   card._elements = {
     root: { classList: { toggle() {} } },

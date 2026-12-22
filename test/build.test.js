@@ -33,14 +33,13 @@ test("the card loads the editor with a fingerprint of the editor file", () => {
   assert.ok(!card.includes("__AWC_EDITOR_HASH__"));
 });
 
-test("dist carries the license and every copyright line of LICENSE", () => {
+test("dist names the license, its holder and where the full text is", () => {
   // The Marketplace installs only dist, without the LICENSE file.
-  const lines = read("LICENSE").split(/\r?\n/).filter((l) => l.startsWith("Copyright"));
-  assert.ok(lines.some((l) => l.includes("shpongledsummer")));
   for (const bundle of [card, editor]) {
     const head = bundle.slice(0, bundle.indexOf("*/"));
     assert.ok(head.includes("MIT License"));
-    for (const line of lines) assert.ok(head.includes(line), `${line} is missing in dist`);
+    assert.ok(head.includes("atmo-weather-card/blob/main/LICENSE"));
+    assert.ok(head.includes("Copyright (c) 2026 whyisthisbroken"));
   }
 });
 

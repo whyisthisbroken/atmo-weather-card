@@ -124,7 +124,12 @@ export function readNumber(value, fallback, min, max) {
 // Read with string methods at runtime. A wrong YAML type falls back to the default.
 const STRING_ONLY_KEYS = Object.freeze([
   "card_layout",
+  "card_style",
   "card_color_mode",
+  "card_filter_clouds",
+  "card_filter_sun",
+  "celestial_alignment",
+  "celestial_position",
   "card_background_style",
   "image_alignment",
   "image_night_source",
@@ -581,7 +586,9 @@ export const HOUSE_PLACEMENT = Object.freeze({ image_alignment: "bottom-right", 
 export function withoutLayoutNudges(values, config) {
   const own = String((config && config.image_alignment) || "").trim();
   if (!own || !values || !("image_x" in values || "image_y" in values)) return values;
-  const { image_x, image_y, ...rest } = values;
+  const rest = { ...values };
+  delete rest.image_x;
+  delete rest.image_y;
   return rest;
 }
 // A thunderstorm without reported rain still wets the house: it nearly always rains.
@@ -651,11 +658,11 @@ const chipShows = (c) =>
   [c.type || "", c.entity || "", c.attribute || "", c.forecast || "", Number(c.forecast_offset) || 0].join("|");
 // Where a chip sits and how it looks; the layout's chip row decides that.
 const CHIP_PLACE_AND_LOOK = Object.freeze([
-  "position", "position_anchor", "position_x", "position_y", "area",
-  "style", "align", "background", "icon_background", "background_color",
-  "icon_background_color", "padding", "text_size", "label_size", "inner_gap",
-  "text_gap", "icon_size", "icon_padding", "width", "height", "value_weight",
-  "label_weight", "chip_round", "sub_value_size", "sub_value_weight",
+  ...["area", "position", ...["anchor", "x", "y"].map((part) => `position_${part}`)],
+  ...["value", "label", "sub_value"].map((part) => `${part}_weight`),
+  ...["text", "label", "sub_value", "icon"].map((part) => `${part}_size`),
+  ...["background", "background_color", "icon_background", "icon_background_color"],
+  ...["align", "chip_round", "height", "icon_padding", "inner_gap", "padding", "style", "text_gap", "width"],
 ]);
 
 // Your chips made ready to join a layout's chips (layout_chips: true): they

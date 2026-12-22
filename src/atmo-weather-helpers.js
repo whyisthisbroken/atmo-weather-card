@@ -12,10 +12,11 @@ export const FIGTREE_FACES = Object.freeze([
     "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
   ],
 ]);
-export function parseCSSVal(v) {
-  const s = String(v).trim();
-  if (!s || s === "0") return "0px";
-  return /[%a-z]/i.test(s) ? s : s + "px";
+// One CSS length from the config: a bare number is pixels, nothing is 0px.
+export function cssLength(value) {
+  const text = String(value ?? "").trim();
+  if (text === "" || text === "0") return "0px";
+  return /[a-z%]/i.test(text) ? text : `${text}px`;
 }
 export function loadFigtreeFont() {
   if (window._figtreeLoaded) return;
@@ -37,11 +38,13 @@ export function forecastUnavailableText(lang) {
   const base = String(lang || "").toLowerCase().split("-")[0];
   return FORECAST_UNAVAILABLE[base] || FORECAST_UNAVAILABLE.en;
 }
-export function parseAnchor(anchor) {
-  if (anchor === "center") return ["center", "center"];
-  if (anchor === "left") return ["center", "left"];
-  if (anchor === "right") return ["center", "right"];
-  return anchor.includes("-") ? anchor.split("-") : ["top", anchor];
+// "bottom-right" as [vertical, horizontal]. A single word names one side:
+// left, right and center sit in the middle row, anything else at the top.
+const MIDDLE_ROW = Object.freeze(["left", "center", "right"]);
+export function anchorSides(anchor) {
+  const sides = anchor.split("-");
+  if (sides.length === 1) sides.unshift(MIDDLE_ROW.includes(anchor) ? "center" : "top");
+  return sides;
 }
 export function escapeHtml(value) {
   return String(value)
@@ -61,104 +64,103 @@ export function stripTrailingUnit(text, unit) {
   if (!trimmed.endsWith(unit) || trimmed.length === unit.length) return value;
   return trimmed.slice(0, -unit.length).replace(/[\s\u00a0\u202f]+$/, "");
 }
+// What Home Assistant wrote around the number of a formatted value: "%" for
+// "65 %". The number may have separators, as in "1.234,5 hPa".
+const FORMATTED_NUMBER = /[-\u2212+]?\p{Nd}+(?:[.,'\u2019\u066b\u066c\s]\p{Nd}+)*/u;
+export const unitInText = (text) => String(text).replace(FORMATTED_NUMBER, "").trim();
+// A size from the config: a bare number is pixels, everything else is taken
+// as it is, "" when there is none.
+export function cssSize(value) {
+  const text = String(value ?? "").trim();
+  return /^-?\d+(\.\d+)?$/.test(text) ? `${text}px` : text;
+}
 export function escapeHtmlAttr(value) {
   return escapeHtml(value);
 }
-export function thresholdSig(thresholds) {
-  if (!Array.isArray(thresholds)) return "";
-  let s = "";
-  for (let i = 0; i < thresholds.length; i++) {
-    const t = thresholds[i];
-    s += `${i > 0 ? "," : ""}${t && t.value != null ? t.value : ""}:${t && t.color ? t.color : ""}`;
-  }
-  return s;
+// Numbers and dates in the user's language. Building a formatter is by far the
+// slowest part of a chip, so each kind is built once and kept for the page.
+const _formatters = new Map();
+export function formatter(Kind, lang, options) {
+  const key = `${Kind.name} ${lang} ${JSON.stringify(options)}`;
+  let known = _formatters.get(key);
+  if (!known) _formatters.set(key, (known = new Kind(lang, options)));
+  return known;
 }
-export function computeGauge(rawVal, min, max, colorRaw, thresholds, mode) {
-  const range = max - min || 1;
-  const progress = isNaN(rawVal)
-    ? 0
-    : Math.max(0, Math.min(1, (rawVal - min) / range));
-  const pct = (progress * 100).toFixed(1);
-  const baseColor = colorRaw && colorRaw !== "auto" ? colorRaw : "";
-  const valid = thresholds.filter(
-    (t) => t.value !== "" && t.value !== undefined && t.color,
-  );
-  let gradient = "",
-    barGradient = "",
-    hasSegments = false,
-    effectiveColor = baseColor;
-  if (
-    valid.length &&
-    !isNaN(rawVal) &&
-    (mode === "segments" || mode === "gradient")
-  ) {
-    const sorted = [...valid].sort(
-      (a, b) => parseFloat(a.value) - parseFloat(b.value),
-    );
-    const toPct = (v) =>
-      (Math.max(0, Math.min(1, (parseFloat(v) - min) / range)) * 100).toFixed(
-        1,
-      );
-    const stops = [],
-      barStops = [];
-    for (let i = 0; i < sorted.length; i++) {
-      const t = sorted[i],
-        startPct = toPct(t.value);
-      const endPct = i < sorted.length - 1 ? toPct(sorted[i + 1].value) : "100";
-      if (mode === "segments") {
-        stops.push(`${t.color} ${startPct}%`, `${t.color} ${endPct}%`);
-        if (progress > 0) {
-          const bStart = (
-            (parseFloat(startPct) / (progress * 100)) *
-            100
-          ).toFixed(1);
-          const bEnd = ((parseFloat(endPct) / (progress * 100)) * 100).toFixed(
-            1,
-          );
-          barStops.push(`${t.color} ${bStart}%`, `${t.color} ${bEnd}%`);
-        }
-      } else {
-        stops.push(`${t.color} ${startPct}%`);
-        if (progress > 0) {
-          const bStart = (
-            (parseFloat(startPct) / (progress * 100)) *
-            100
-          ).toFixed(1);
-          barStops.push(`${t.color} ${bStart}%`);
-        }
-      }
-    }
-    if (stops.length) {
-      hasSegments = true;
-      gradient = stops.join(", ");
-    }
-    if (barStops.length) {
-      barGradient = barStops.join(", ");
-    }
-  }
-  if (valid.length && !isNaN(rawVal) && mode === "solid") {
-    const sorted = [...valid].sort(
-      (a, b) => parseFloat(a.value) - parseFloat(b.value),
-    );
-    for (const t of sorted) {
-      if (rawVal >= parseFloat(t.value)) effectiveColor = t.color;
-    }
-  }
-  return { pct, gradient, barGradient, hasSegments, effectiveColor };
+export const numberText = (value, lang, maxDigits = 1, minDigits = 0) =>
+  formatter(Intl.NumberFormat, lang, { minimumFractionDigits: minDigits, maximumFractionDigits: maxDigits }).format(value);
+// An unreadable date gives "", where format() would throw.
+export const dateText = (date, lang, options) =>
+  isNaN(date) ? "" : formatter(Intl.DateTimeFormat, lang, options).format(date);
+// A state or attribute as a number, NaN when it is text, empty or missing.
+export function numeric(raw) {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
+  if (typeof raw !== "string" || !raw.trim()) return NaN;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : NaN;
 }
-export function fcFilterPast(raw, daily) {
-  const now = new Date(),
-    cut = daily
-      ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-      : now.getTime();
-  return raw.filter((f) => Date.parse(f.datetime) >= cut);
+// How a ring or bar chip is filled.
+//   percent  filled share of the scale, 0 to 100 with one digit
+//   color    one color for the filled part, "" for the theme's own
+//   scale    color stops along the whole scale (the ring shows a part of it)
+//   filled   the same stops measured along the filled part only (the bar,
+//            which is as long as its value)
+// mode: "solid" colors the gauge by the threshold the value has reached,
+// "segments" shows hard color steps, "gradient" blends from step to step.
+export function gaugeFill({ value, min, max, color, thresholds, mode }) {
+  const known = Number.isFinite(value);
+  const share = (v) => Math.min(Math.max((v - min) / (max - min || 1), 0), 1) * 100;
+  const position = known ? share(value) : 0;
+  const fill = {
+    percent: position.toFixed(1),
+    color: color && color !== "auto" ? color : "",
+    scale: "",
+    filled: "",
+  };
+  const steps = (Array.isArray(thresholds) ? thresholds : [])
+    .map((step) => ({ from: parseFloat(step && step.value), color: step && step.color }))
+    .filter((step) => step.color && Number.isFinite(step.from))
+    .sort((a, b) => a.from - b.from);
+  if (!known || !steps.length) return fill;
+  if (mode === "solid") {
+    const reached = steps.filter((step) => step.from <= value).pop();
+    if (reached) fill.color = reached.color;
+    return fill;
+  }
+  if (mode !== "segments" && mode !== "gradient") return fill;
+  // A segment reaches to where the next one starts, the last one to the end.
+  const stops = steps.flatMap((step, i) => {
+    const start = [step.color, share(step.from)];
+    if (mode === "gradient") return [start];
+    const next = steps[i + 1];
+    return [start, [step.color, next ? share(next.from) : 100]];
+  });
+  const css = (zoom) => stops.map(([c, at]) => `${c} ${(at * zoom).toFixed(1)}%`).join(", ");
+  fill.scale = css(1);
+  if (position > 0) fill.filled = css(100 / position);
+  return fill;
 }
-export function fcFingerprint(fc) {
-  if (!fc || !fc.length) return "";
-  let s = "" + fc.length;
-  for (const f of fc)
-    s += `|${f.datetime}|${f.condition}|${f.temperature}|${f.templow != null ? f.templow : ""}|${f.precipitation_probability != null ? f.precipitation_probability : ""}`;
-  return s;
+// The entries that are still ahead. Today counts for a daily forecast, an
+// hourly one starts with the next full hour the service sends.
+export function upcomingForecast(entries, daily) {
+  const start = new Date();
+  if (daily) start.setHours(0, 0, 0, 0);
+  return entries.filter((entry) => new Date(entry.datetime) >= start);
+}
+const DAY_MS = 24 * 60 * 60 * 1000;
+const midnight = (date) => new Date(date).setHours(0, 0, 0, 0);
+export const clockText = (date, lang, haLocale) =>
+  dateText(date, lang, { hour: "numeric", minute: "2-digit", ...timeFormatOptions(haLocale) });
+// A date and time from an entity, as short as it can be: the time alone for
+// today, with the weekday for yesterday and the coming six days, and the date
+// for everything else. Date codes (date_format) replace all of it.
+export function dateTimeText(date, haLocale, pattern) {
+  const lang = (haLocale && haLocale.language) || undefined;
+  if (hasDateCodes(pattern)) return formatDateCodes(date, pattern, lang);
+  const days = Math.round((midnight(date) - midnight(new Date())) / DAY_MS);
+  if (days < -1 || days > 6)
+    return dateText(date, lang, { day: "numeric", month: "short", weekday: "short" });
+  const time = clockText(date, lang, haLocale);
+  return days === 0 ? time : `${dateText(date, lang, { weekday: "short" })}, ${time}`;
 }
 // Time options for toLocaleTimeString that follow the time format of the
 // Home Assistant profile: "12", "24", "system" (the browser) or "language"
@@ -168,17 +170,17 @@ export function timeFormatOptions(haLocale) {
   if (tf === "24") return { hourCycle: "h23" };
   if (tf === "12") return { hour12: true };
   if (tf === "system") {
-    const h12 = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12;
+    const h12 = formatter(Intl.DateTimeFormat, undefined, { hour: "numeric" }).resolvedOptions().hour12;
     return h12 ? { hour12: true } : { hourCycle: "h23" };
   }
   return {};
 }
-export function fcLabel(dt, daily, locale, haLocale, dateFormat) {
-  const d = new Date(dt);
-  if (hasDateCodes(dateFormat)) return formatDateCodes(d, dateFormat, locale);
-  return daily
-    ? d.toLocaleDateString(locale, { weekday: "short" })
-    : d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", ...timeFormatOptions(haLocale) });
+// The name of a forecast chip: the weekday or the hour, or your date codes.
+export function forecastLabel(datetime, daily, lang, haLocale, pattern) {
+  const date = new Date(datetime);
+  if (hasDateCodes(pattern)) return formatDateCodes(date, pattern, lang);
+  if (daily) return dateText(date, lang, { weekday: "short" });
+  return clockText(date, lang, haLocale);
 }
 
 // Date codes like Home Assistant templates use them: "%a, %d" prints "Thu, 12".
@@ -285,9 +287,11 @@ export function layoutChipLabel(haLabel, attribute, fallback, lang, translate) {
 // A list of CSS lengths like card_padding: a bare number is pixels ("0" ->
 // "0px", "8 16" -> "8px 16px"), so the value also works inside calc().
 export function cssLengths(value) {
-  if (value == null) return "";
-  return String(value)
-    .trim()
+  if (typeof value !== "string" && typeof value !== "number") return "";
+  const text = String(value).trim();
+  // The numbers inside calc() and the like are no lengths of their own.
+  if (text.includes("(")) return text;
+  return text
     .split(/\s+/)
     .filter(Boolean)
     .map((part) => (/^-?\d+(\.\d+)?$/.test(part) ? `${part}px` : part))

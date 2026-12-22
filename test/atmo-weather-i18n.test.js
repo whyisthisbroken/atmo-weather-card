@@ -83,3 +83,18 @@ test("the editor shows German texts in a German Home Assistant", async () => {
   assert.ok(english.shadowRoot.textContent.includes("Sky & weather"));
   english.remove();
 });
+
+test("the card brings every word it shows itself, without the editor's texts", async () => {
+  // The rows of the editor are another file, so the card needs its own words.
+  const { readFile } = await import("node:fs/promises");
+  const { CARD_LAYOUTS, layoutDefaults } = await import("../src/atmo-weather-config.js");
+  const own = await readFile(new URL("../src/atmo-weather-i18n.js", import.meta.url), "utf8");
+  const words = new Set(["Night", "Daylight"]);
+  for (const layout of CARD_LAYOUTS)
+    for (const chip of (layoutDefaults(layout, "weather.home", "sun.sun") || {}).chips || [])
+      if (chip._layoutLabel) words.add(chip._layoutLabel);
+  const german = new Map(TRANSLATION_ROWS);
+  for (const word of words) assert.match(own, new RegExp(`"?${word}"?: "${german.get(word)}"`), word);
+  const card = await readFile(new URL("../dist/atmo-weather-card.js", import.meta.url), "utf8");
+  assert.ok(!card.includes("Eigene Anzahl an Nachkommastellen"), "the editor's texts are in the card bundle");
+});

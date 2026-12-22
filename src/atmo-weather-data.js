@@ -6,14 +6,10 @@ export const NIGHT_MODES = Object.freeze([
   "true",
   "below_horizon",
 ]);
-export const ACTIVE_STATES = Object.freeze([
-  "on",
-  "true",
-  "open",
-  "unlocked",
-  "home",
-  "active",
-]);
+// States that count as "yes" for an image rule without a state of its own.
+export const ACTIVE_STATES = Object.freeze(
+  "active home on open true unlocked".split(" "),
+);
 export const OVERCAST_STATES = Object.freeze([
   "cloudy",
   "rainy",
@@ -21,15 +17,10 @@ export const OVERCAST_STATES = Object.freeze([
   "lightning-rainy",
   "snowy-rainy",
 ]);
-export const FALLBACK_WEATHER = Object.freeze({
+// Stands in for a weather entity that does not exist: a plain grey sky.
+export const NO_WEATHER = Object.freeze({
   state: "cloudy",
-  attributes: {
-    temperature: "--",
-    temperature_unit: "",
-    wind_speed: 0,
-    wind_speed_unit: "",
-    friendly_name: "Weather Unavailable",
-  },
+  attributes: Object.freeze({ friendly_name: "Weather Unavailable", temperature: "--", wind_speed: 0 }),
 });
 export const WEATHER_MAP = Object.freeze({
   "clear-night": Object.freeze({
@@ -528,27 +519,43 @@ export const WEATHER_ICONS = Object.freeze({
   exceptional: "mdi:weather-sunny-alert",
   default: "mdi:weather-cloudy",
 });
-export const WEATHER_ATTR_ICONS = Object.freeze({
-  temperature: "mdi:thermometer",
-  apparent_temperature: "mdi:thermometer-lines",
-  humidity: "mdi:water-percent",
-  pressure: "mdi:gauge",
-  wind_speed: "mdi:weather-windy",
-  wind_bearing: "mdi:compass-outline",
-  wind_gust_speed: "mdi:weather-windy-variant",
-  visibility: "mdi:eye-outline",
-  dew_point: "mdi:thermometer-low",
-  uv_index: "mdi:weather-sunny-alert",
-  cloud_coverage: "mdi:cloud-outline",
-  ozone: "mdi:weather-hazy",
+// Everything a weather entity or its forecast can report. icon: shown on the
+// chip. unit: the attribute that holds the unit, or the unit itself after "=".
+// forecast: only forecast entries carry it.
+const READINGS = Object.freeze({
+  condition: { icon: "mdi:weather-partly-cloudy", forecast: true },
+  temperature: { icon: "mdi:thermometer", unit: "temperature_unit" },
+  templow: { icon: "mdi:thermometer-low", unit: "temperature_unit", forecast: true },
+  apparent_temperature: { icon: "mdi:thermometer-lines", unit: "temperature_unit" },
+  dew_point: { icon: "mdi:thermometer-low", unit: "temperature_unit" },
+  precipitation: { icon: "mdi:weather-rainy", unit: "precipitation_unit", forecast: true },
+  precipitation_probability: { icon: "mdi:weather-rainy", unit: "=%", forecast: true },
+  humidity: { icon: "mdi:water-percent", unit: "=%" },
+  cloud_coverage: { icon: "mdi:cloud-outline", unit: "=%" },
+  wind_speed: { icon: "mdi:weather-windy", unit: "wind_speed_unit" },
+  wind_gust_speed: { icon: "mdi:weather-windy-variant", unit: "wind_speed_unit" },
+  wind_bearing: { icon: "mdi:compass-outline", unit: "=°" },
+  pressure: { icon: "mdi:gauge", unit: "pressure_unit" },
+  visibility: { icon: "mdi:eye-outline", unit: "visibility_unit" },
+  uv_index: { icon: "mdi:weather-sunny-alert" },
+  ozone: { icon: "mdi:weather-hazy" },
 });
-export const FORECAST_ATTR_ICONS = Object.freeze({
-  ...WEATHER_ATTR_ICONS,
-  condition: "mdi:weather-partly-cloudy",
-  templow: "mdi:thermometer-low",
-  precipitation: "mdi:weather-rainy",
-  precipitation_probability: "mdi:weather-rainy",
-});
+const readingOf = (attribute) =>
+  Object.hasOwn(READINGS, attribute) ? READINGS[attribute] : null;
+// The chip icon of a reading, "" for one the card does not know.
+export function readingIcon(attribute, inForecast) {
+  const reading = readingOf(attribute);
+  return reading && (inForecast || !reading.forecast) ? reading.icon : "";
+}
+// The unit of a forecast value. Forecast entries hold bare numbers; the units
+// are attributes of the weather entity.
+export function readingUnit(attribute, attributes) {
+  const own = attributes && attributes[`${attribute}_unit`];
+  if (own) return own;
+  const { unit = "" } = readingOf(attribute) || {};
+  if (unit.startsWith("=")) return unit.slice(1);
+  return (unit && attributes && attributes[unit]) || "";
+}
 export const MOON_PHASES = Object.freeze({
   new_moon: { illumination: 0.0, direction: "right" },
   waxing_crescent: { illumination: 0.25, direction: "right" },
@@ -676,22 +683,6 @@ export const PLANE_PATH = Object.freeze([
   [-5, 0, -8, -4],
   [1, 0, -2, 2],
 ]);
-export const _FC_UNIT_MAP = {
-  temperature: "temperature_unit",
-  templow: "temperature_unit",
-  wind_speed: "wind_speed_unit",
-  precipitation: "precipitation_unit",
-  pressure: "pressure_unit",
-  visibility: "visibility_unit",
-  dew_point: "temperature_unit",
-};
-export const _FC_UNIT_FALLBACK = {
-  humidity: "%",
-  precipitation_probability: "%",
-  cloud_coverage: "%",
-  wind_bearing: "°",
-  uv_index: "",
-};
 export const STAR_TIER_PROPS = Object.freeze({
   bg: [1.2, 0.4, 0.35, 0.2, 0.04, 0.04],
   mid: [1.8, 0.6, 0.6, 0.25, 0.02, 0.02],
@@ -894,17 +885,6 @@ export const WEATHER_CLASSES = Object.freeze([
   "weather-fog",
   "weather-exceptional",
   "weather-pouring",
-]);
-export const POS_CLASSES = Object.freeze([
-  "pos-top-left",
-  "pos-top-center",
-  "pos-top-right",
-  "pos-left",
-  "pos-center",
-  "pos-right",
-  "pos-bottom-left",
-  "pos-bottom-center",
-  "pos-bottom-right",
 ]);
 // How much direct sunlight reaches the ground, by atmosphere (--awc-sun-light).
 export const SUN_LIGHT = Object.freeze({

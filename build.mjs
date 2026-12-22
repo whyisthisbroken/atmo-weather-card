@@ -10,20 +10,34 @@ const FONT_FILES = [
 ];
 
 const { version } = JSON.parse(await readFile("package.json", "utf8"));
-// The MIT license asks for its copyright notice in every copy, and the
-// Marketplace installs only the files in dist, so each bundle carries it.
+// The Marketplace installs only the files in dist, so each bundle names the
+// license, its holder and the place of the full text.
 const copyright = (await readFile("LICENSE", "utf8"))
   .split(/\r?\n/)
-  .filter((line) => line.startsWith("Copyright"));
+  .find((line) => line.startsWith("Copyright"));
 const banner = [
   `/* Atmo Weather Card ${version}`,
-  ` * MIT License, https://github.com/whyisthisbroken/atmo-weather-card`,
-  ...copyright.map((line) => ` * ${line}`),
+  ` * ${copyright}`,
+  ` * MIT License, https://github.com/whyisthisbroken/atmo-weather-card/blob/main/LICENSE`,
   ` */`,
 ].join("\n");
 
 await rm("dist", { recursive: true, force: true });
 await mkdir("dist");
+
+// esbuild leaves the CSS inside template strings as it is written. Its comments
+// and its indentation are for us, not for the browser.
+const compactStyles = {
+  name: "compact-styles",
+  setup({ onLoad }) {
+    onLoad({ filter: /-styles\.js$/ }, async ({ path }) => ({
+      contents: (await readFile(path, "utf8"))
+        .replace(/\r\n/g, "\n")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\n\s+/g, "\n"),
+    }));
+  },
+};
 
 // The editor stays a separate entry point so it only loads when a dashboard
 // is edited. The card imports it by URL with a fingerprint of the editor file
@@ -34,6 +48,7 @@ const common = {
   bundle: true,
   format: "esm",
   minify: true,
+  plugins: [compactStyles],
   legalComments: "eof",
   banner: { js: banner },
 };

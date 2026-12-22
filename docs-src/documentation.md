@@ -10,7 +10,7 @@ These entities connect the card to Home Assistant. Only `weather_entity` is requ
 
 | Option               | Type     | Default | Description                                                                                                                                                                                                                             |
 | :------------------- | :------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`weather_entity`** | `string` | —       | **Required.** Your weather integration entity (e.g., `weather.your_weather_entity`). The weather state, the forecasts and every reading come from it, unless you set [your own sensors](#your-own-sensors) for single readings. See [Troubleshooting: Weather entity is unavailable or values look wrong](#weather-entity-is-unavailable-or-values-look-wrong).                    |
+| **`weather_entity`** | `string` | —       | **Required.** The weather entity of your integration, like `weather.home`. The card takes the weather, the forecasts and every reading from it,       unless you set [your own sensors](#your-own-sensors) for single readings. See [Troubleshooting: Weather entity is unavailable or values look wrong](#weather-entity-is-unavailable-or-values-look-wrong).                    |
 | `sun_entity`         | `string` | —       | _Recommended._ Usually `sun.sun`. Switches between day and night and drives the golden hour, sunset colors, the blue hour, sun rays and the moving sun. Without it the card always shows day. How it also sets the card colors is explained in [Color Mode](#color-mode). |
 | `moon_phase_entity`  | `string` | —       | _Optional._ A moon phase sensor, for example `sensor.moon_phase` from the **Moon** integration. Without it the card works out the phase from the date, within about a day, and draws it smoothly from a thin crescent to the full moon. |
 | `precipitation_entity` | `string` | —     | _Optional._ A sensor with the current rain intensity in mm/h (or in/h). The editor lists only sensors with one of these units. Rain, snow and sleet then follow the measured amount, from drizzle to downpour; hail keeps its own. Without it the density follows the weather state. See [Weather Data & Sky Light](#weather-data). |
@@ -1153,7 +1153,7 @@ chips:
 
 ## Appearance
 
-The card has a visual editor for setting up layouts. All YAML settings are listed below; press **Show live** on an example to run it in the card on the right.
+You can set up everything in the visual editor. This section lists the same options for YAML; **Show live** runs an example in the card on the right.
 
 ### Where to find things in the editor
 
@@ -1348,15 +1348,15 @@ A layout is a starting point. To change one detail, set that option yourself, fo
 | Option             | Type                | Default     | Description                                                                                                                                                                                                                                                                                                                                                                     |
 | :----------------- | :------------------ | :---------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `card_style`       | `string`            | `standalone` | Set to `standalone` for a solid background with dynamic weather visuals, or `immersive` for a transparent background.                                                                                                                                                                                                                                                           |
-| `card_height`      | `number` · `string` | `200`       | Height in pixels. Numbers are automatically treated as px (e.g., `110` becomes `110px`). **Set to `auto`** to dynamically fill the available height (for grid layouts).                                                                                                                                                                                                         |
+| `card_height`      | `number` · `string` | `200`       | How tall the card is. A bare number is pixels, other CSS sizes like `40vh` work too. **`auto`** fills the height the dashboard gives the card, for sections and grids.                                                                                                                                                                                                          |
 | `effect_text_scrim` | `boolean`          | `true`      | A soft veil behind the chip row, light on a light sky and dark on a dark one, so the text stays readable. It sits at the bottom, or at the top when the chip row is at the top. Only with `card_style: standalone`. |
-| `card_padding`     | `string`            | `16px`      | Inner padding around the text. Accepts any CSS padding value (e.g., `8px`, `12px 20px`).                                                                                                                                                                                                                                                                                        |
+| `card_padding`     | `string`            | `16px`      | Space between the edge of the card and its content, as one CSS size or two (top and sides): `8px` or `12px 20px`.                                                                                                                                                                                                                                                               |
 | `card_hide_text`   | `boolean`           | `false`     | Hides all text overlays, including chips. The card's weather animations and configured chip settings remain available if you enable it again.                                                                                                                                                                                                                                   |
 | `card_square`      | `boolean`           | `false`     | Forces the card into a perfect square. Highly useful for grid layouts.                                                                                                                                                                                                                                                                                                          |
 | `card_full_width`  | `boolean`           | `false`     | Stretches the card edge-to-edge by removing side margins.                                                                                                                                                                                                                                                                                                                       |
-| `card_offset`      | `string`            | `0px`       | Shifts the card using CSS margin (e.g., `"-50px 0px 0px 0px"`). Useful when layering cards.                                                                                                                                                                                                                                                                                     |
+| `card_offset`      | `string`            | `0px`       | Moves the card with a CSS margin. `"-50px 0px 0px 0px"` pulls it 50 pixels up, for example under a header.                                                                                                                                                                                                                                                                      |
 | `card_stack_order` | `number`            | `1`         | Sets the z-index (e.g., `2`, `0`, `-1`). Higher values sit in front of other cards. Useful for forcing an immersive card to display in front of cards with solid backgrounds. See [Troubleshooting: Card always stays in front of other cards](#card-always-stays-in-front-of-other-cards) and [Card appears behind other cards or becomes hard to see](#card-appears-behind-other-cards-or-becomes-hard-to-see). |
-| `card_tap_action`  | `object`            | —           | A standard Home Assistant [tap action](https://www.home-assistant.io/dashboards/actions/).                                                                                                                                                                                                                                                                                      |
+| `card_tap_action`  | `object`            | —           | What a tap on the card does, written like any [action in Home Assistant](https://www.home-assistant.io/dashboards/actions/).                                                                                                                                                                                                                                                                                      |
 
 ### Theme & Filters
 
@@ -1384,8 +1384,8 @@ Your own images switch to their night version with the sun, not with the color m
 | Mode                     | Config                                                                        | What it does                                                                                                                                                                                                                                                                                                             |
 | :----------------------- | :---------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Follow your HA theme** | `sun_entity: sun.sun`                                                         | The card shows the sun during the day and the moon at night, syncing its colors to whatever your Home Assistant theme is doing. Android and iOS can auto-toggle dark mode based on sunrise and sunset — this is exactly what the card was designed for.                                                                  |
-| **Follow the sun**       | `sun_entity: sun.sun`<br>`theme_entity: sun.sun` | The card switches between light and dark at the real sunrise and sunset, regardless of what your Home Assistant theme is doing. Its colors match the time of day no matter what the rest of your dashboard looks like.                                                                                                   |
-| **Force light or dark**  | `card_color_mode: dark`<br>or `card_color_mode: light`            | Locks the card's colors to one value. The sky still follows `sun_entity`, so you still get the moon and stars at night — only the card's colors are forced.                                                                                                                                                              |
+| **Follow the sun**       | `sun_entity: sun.sun`<br>`theme_entity: sun.sun` | Light by day, dark by night: the card changes at sunrise and sunset, also when the rest of your dashboard stays in one theme.                                                                                                                                                                                            |
+| **Force light or dark**  | `card_color_mode: dark`<br>or `card_color_mode: light`            | The colors never change. Day and night in the sky still follow `sun_entity`, with moon and stars after sunset.                                                                                                                                                                                                           |
 | **Custom logic**         | `theme_entity: sensor.my_custom_mode`            | `theme_entity` can point at any entity — a template sensor, an `input_boolean`, or anything else. The card switches to its dark look when the state is `dark`, `night`, `evening`, `on`, `true`, or `below_horizon`. Anything else counts as light. Useful for rules like "dark after 9pm" or "dark when it's overcast". |
 
 ### Sun & Moon
@@ -1406,7 +1406,7 @@ You can embed other Home Assistant cards directly inside this card. This is usef
 
 | Option                   | Type     | Default  | Description                                                                                                 |
 | :----------------------- | :------- | :------- | :---------------------------------------------------------------------------------------------------------- |
-| `custom_cards`           | `list`   | —        | A list of cards to display. You can use standard Home Assistant cards or custom ones.                       |
+| `custom_cards`           | `list`   | —        | The cards to show inside this one, each written like on a dashboard. Cards from the Marketplace work too.   |
 | `custom_cards_position`  | `string` | _auto_   | Where the embedded cards sit: `top`, `center` or `bottom`, each optionally with `-left`, `-center` or `-right` (for example `bottom-right`). Without it the cards sit at the bottom, on the side opposite the chips. |
 | `custom_cards_css_class` | `string` | —        | Assigns a custom CSS class to the container, making it easy to style with `card_mod`.                       |
 | `custom_width`           | `string` | —        | _Used directly on the nested cards._ Forces a specific width for an individual card (e.g., `100%`, `50px`). |
@@ -1426,7 +1426,7 @@ custom_cards:
 
 ### CSS Variables
 
-> Most users won't need these. The options above cover all common use cases. These CSS variables are here for fine-tuning specific details like font sizes, shadows, and spacing, either in your theme or via `card_mod`.
+> The options above are enough for almost every card. The variables below reach the last details, such as a single shadow or gap. Set them in your theme, in the `css` option or with `card_mod`.
 
 #### Card variables
 
@@ -1435,48 +1435,47 @@ custom_cards:
 | `--awc-card-border-radius`     | `12px`       | Adjusts the corner radius.                                                                                |
 | `--awc-card-border-width`      | _HA theme_   | Overrides the card's border width. Inherits from the Home Assistant theme by default.                     |
 | `--awc-card-padding`           | `16px`       | Padding space around the text.                                                                            |
-| `--awc-stack-order`            | `-1` / `1`   | Controls the stacking order (z-index) of the card. Defaults to `-1` for immersive and `1` for standalone. |
-| `--awc-custom-cards-direction` | `row`        | Flex direction of the custom cards container.                                                             |
+| `--awc-stack-order` | `1` | The layer of the card (z-index). The option `card_stack_order` sets it. |
+| `--awc-custom-cards-direction` | `row`        | `row` puts the embedded cards side by side, `column` below each other.                                    |
 | `--awc-custom-cards-gap`       | `8px`        | Gap between items in the custom cards container.                                                          |
 | `--awc-custom-cards-justify`   | `flex-start` | Horizontal justification of the custom cards container.                                                   |
-| `--awc-custom-cards-align`     | `flex-start` | Vertical alignment of the custom cards container.                                                         |
+| `--awc-custom-cards-align`     | `flex-start` | How embedded cards of different heights line up.                                                          |
 
 #### Text variables
 
 | Variable                   | Default                                    | Description                                                                                       |
 | :------------------------- | :----------------------------------------- | :------------------------------------------------------------------------------------------------ |
-| `--awc-text-day`           | `#2c2c2e`                                  | Text color during the daytime.                                                                    |
-| `--awc-text-night`         | `#FFFFFF`                                  | Text color during the nighttime.                                                                  |
-| `--awc-text-color`         | _auto_                                     | Resolved text color for the current scheme. Overrides both day and night colors at once.          |
+| `--awc-text-day`           | `#2c2c2e`                                  | Color of the text on a light sky.                                                                 |
+| `--awc-text-night`         | `#FFFFFF`                                  | Color of the text on a dark sky.                                                                  |
+| `--awc-text-storm` | `#FFFFFF` | Color of the text in a thunderstorm by day, which is dark too. |
+| `--awc-text-color` | _auto_ | The text color in use right now, set by the card. Use it in your own rules; to change it, set the variables above. |
 | `--awc-text-shadow-day`    | _soft white glow_                          | Text shadow effect for daytime.                                                                   |
 | `--awc-text-shadow-night`  | _soft dark glow_                           | Text shadow effect for nighttime.                                                                 |
-| `--awc-text-shadow-active` | _auto_                                     | Resolved text shadow for the current scheme. Overrides both day and night shadows at once.        |
-| `--awc-chip-text-shadow`   | `0 1px 2px rgba(0,0,0,0.35)`               | Text shadow applied to the chip name label.                                                       |
+| `--awc-text-shadow-storm` | _soft dark glow_ | Text shadow in a thunderstorm by day. |
+| `--awc-text-shadow-active` | _auto_ | The text shadow in use right now, set by the card. To change it, set the variables above. |
+| `--awc-chip-text-shadow` | _soft glow_ | Text shadow of label and value on chips without a background. |
 | `--awc-bottom-font-size`   | `clamp(15px, 5cqmin, 26px)`                | Chip text size (dynamically responsive).                                                          |
 | `--awc-bottom-font-weight` | `500`                                      | Chip text weight.                                                                                 |
 | `--awc-bottom-gap`         | `8px`                                      | Gap between chips in the row.                                                                     |
-| `--awc-bottom-opacity`     | `0.7`                                      | Opacity of chips without a background.                                                            |
-| `--awc-chip-name-weight`   | `700`                                      | Font weight of the chip name label.                                                               |
+| `--awc-bottom-opacity` | `0.7` | Opacity of the label on chips without a background. |
+| `--awc-chip-name-weight` | `500` | Font weight of the chip name label. |
 | `--awc-chip-name-opacity`  | `0.7`                                      | Opacity of the chip name label.                                                                   |
 | `--awc-chip-name-color`    | `inherit`                                  | Color of the chip name label.                                                                     |
-| `--awc-chip-gap`           | `6px`                                      | Gap between the icon and text inside each chip.                                                   |
+| `--awc-chip-gap`           | `6px`                                      | Space between a chip's icon and its text.                                                         |
 | `--awc-chips-padding`      | `0` (`5px 10px` with background)           | Inner padding of each chip.                                                                       |
-| `--awc-row-width`          | `calc(100% - padding)`                     | Width of the chips row. Overrides the `chip_area_width` option.                                   |
-| `--awc-row-height`         | `auto`                                     | Height of the chips row. Overrides the `chip_area_height` option.                                 |
-| `--awc-row-columns`        | `3`                                        | Number of columns when `chip_area_layout: grid` is active.                                        |
-| `--awc-row-fade-l`         | _auto_                                     | Left edge fade width for the scrolling chip row.                                                  |
-| `--awc-row-fade-r`         | _auto_                                     | Right edge fade width for the scrolling chip row.                                                 |
+| `--awc-row-width` | `auto` | Width of the chips row. The option `chip_area_width` sets it. |
+| `--awc-row-height` | `auto` | Height of the chips row. The option `chip_area_height` sets it. |
+| `--awc-row-columns` | `1` | Number of columns with `chip_area_layout: grid`. The option `chip_area_columns` sets it. |
 | `--awc-bottom-bg-color`    | _auto_                                     | Background color when `chip_area_background` is enabled. Defaults to the active background style. |
 | `--awc-bottom-bg-radius`   | _card radius_                              | Border radius for the chip background.                                                            |
 | `--awc-bottom-bg-filter`   | `blur(10px)`                               | Backdrop filter for the chip background (only used by the `frosted` style).                       |
 | `--awc-bg-shadow`          | _auto_                                     | Overrides the shadow used by `frosted` and `contrast` chip backgrounds.                           |
 | `--awc-bg-border`          | `1px solid …`                              | Overrides the border used by the `frosted` background style.                                      |
-| `--awc-icon-size`          | `1.1em`                                    | Size of the chip icon.                                                                            |
-| `--awc-icon-drop-shadow`   | `drop-shadow(0px 3px 6px rgba(0,0,0,0.3))` | Drop shadow filter applied to custom image icons set via `icon_path`.                             |
+| `--awc-icon-size` | `1.1em` | Size of the chip icon. `1.3em` in stacked and `1.6em` in vertical chips. |
 | `--awc-marquee-duration`   | `20s`                                      | Animation duration for the marquee overflow mode. Longer = slower.                                |
-| `--awc-marquee-fade`       | `12px`                                     | Edge fade width on either side of a marquee chip.                                                 |
+| `--awc-marquee-fade`       | `12px`                                     | How wide running text fades out at both ends.                                                     |
 | `--awc-marquee-separator`  | `"•"`                                      | Character inserted between marquee repetitions.                                                   |
-| `--awc-marquee-sep-gap`    | `0.4em`                                    | Padding around the marquee separator character.                                                   |
+| `--awc-marquee-sep-gap`    | `0.4em`                                    | Space left and right of the separator in running text.                                            |
 
 #### Stacked and vertical chip variables
 
@@ -1484,12 +1483,10 @@ These variables only apply when `chip_style` is set to `stacked` or `vertical`.
 
 | Variable                      | Default   | Description                                                                                 |
 | :---------------------------- | :-------- | :------------------------------------------------------------------------------------------ |
-| `--awc-stacked-icon-bg`       | _auto_    | Background color of the icon area in stacked/vertical chips.                                |
+| `--awc-stacked-icon-bg` | _auto_ | Color behind the icon, with `icon_background` on. |
 | `--awc-stacked-icon-radius`   | _auto_    | Border radius of the icon area.                                                             |
 | `--awc-stacked-icon-inset`    | `3px`     | Inset used to calculate the icon area's border radius relative to the chip's border radius. |
 | `--awc-stacked-name-size`     | `0.85em`  | Font size of the name label in stacked/vertical chips.                                      |
-| `--awc-stacked-name-weight`   | `500`     | Font weight of the name label in stacked/vertical chips.                                    |
-| `--awc-stacked-name-tracking` | `0.03em`  | Letter spacing of the name label in stacked/vertical chips.                                 |
 | `--awc-stacked-name-opacity`  | `0.6`     | Opacity of the name label in stacked/vertical chips.                                        |
 | `--awc-stacked-name-color`    | `inherit` | Color of the name label in stacked/vertical chips.                                          |
 | `--awc-stacked-value-weight`  | `700`     | Font weight of the value in stacked/vertical chips.                                         |
@@ -1608,17 +1605,17 @@ As soon as you set a picture of your own, `image_day`, `image_night`, `image_fol
 
 ### Custom Images
 
-You can add your own images (such as a house image) to the card. This works in both standalone and immersive modes. See the [Custom House Image](#custom-house-image) tutorial for a step-by-step guide.
+A picture of your house, or any other, can stand in front of the sky, in both card styles. [Custom House Image](#custom-house-image) shows step by step how to make one.
 
 | Option            | Type     | Default     | Description                                                                                                                                               |
 | :---------------- | :------- | :---------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `image_day`       | `string` | —           | File path for the daytime image (e.g., `/local/house-day.png`). `none` shows no picture, also not the [house of the Home layout](#bundled-house). |
-| `image_night`     | `string` | —           | File path for the nighttime image. Falls back to the day image if left empty.                                                                             |
+| `image_day`       | `string` | —           | The picture by day, like `/local/house-day.png`.                `none` shows no picture, also not the [house of the Home layout](#bundled-house). |
+| `image_night`     | `string` | —           | The picture by night. Without one the day image stays.                                                                                                    |
 | `image_night_source` | `string` | `sun`    | When the night images show. `sun`: from sunset to sunrise, like the sky. `theme`: while the card is dark, following the [Color Mode](#color-mode). Applies to `image_night`, `status_night` and the night images of `image_conditions`. Without a `sun_entity`, `sun` acts like `theme`. |
 | `image_transition` | `number` | `1`       | Seconds one image takes to blend into the next when it changes: day to night, a state image, an entry of `image_conditions`. `0` switches at once, at most `10`. See [Blending between images](#image-transition). |
-| `image_scale`     | `number` | `100`       | Image size as a percentage of the total card height.                                                                                                      |
+| `image_scale`     | `number` | `100`       | How tall the picture is, in percent of the card height.                                                                                                   |
 | `image_max_width` | `number` | —           | The most of the card width the image may take, in percent, or a CSS size like `240px`. On a narrower card the whole image shrinks and stays at its spot, so it does not run into the values next to it. The [`home` layout](#card-layouts) uses `58`. In the editor: **Image** → **Placement** → **Max width**. |
-| `image_alignment` | `string` | `top-right` | Image placement. Options: `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right`. |
+| `image_alignment` | `string` | `top-right` | The corner, edge or middle the picture sits at: `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right`. |
 | `image_x`         | `string` | `0`         | Moves the image sideways from its spot in `image_alignment`, positive to the right. Pixels or CSS values such as `-20` or `10%`; a percentage is of the card width. |
 | `image_y`         | `string` | `0`         | Moves the image away from the edge it sits at: down from the top, up from the bottom, down from the middle. Pixels or CSS values such as `10` or `-5%`; a percentage is of the card height. A layout's `image_x` and `image_y` only apply while you have not picked a spot yourself: with an `image_alignment` of your own the image sits exactly at that spot. |
 | `status_entity`   | `string` | —           | Entity to monitor for a status-specific image (for example a door sensor).                                                                                |
@@ -1862,7 +1859,7 @@ Chips show values on the card: any entity or attribute, forecasts, rings and bar
 
 Chips are the main layout element of this card. Each chip can show live entity data or forecast data, and you can add as many as you want. For a walkthrough on how to set them up, see the [Chips guide](#chips).
 
-The chip list shows every chip with its live value. **Quick add** above the list creates a ready chip for the temperature, humidity, wind, rain chance or tomorrow's forecast. An open chip splits its settings into tabs:
+The chip list shows every chip by its name, with the entity and the live value below. **Quick add** under the list creates a ready chip for the temperature, humidity, wind, rain chance or tomorrow's forecast. An open chip splits its settings into tabs:
 
 ```
 Chip
@@ -1894,6 +1891,8 @@ Chip
                  time and weekday, user (and/or/not groups in YAML)
 ```
 
+In the **Look** tab a pale button marks a style or alignment the chip takes over from its chip area. A click makes it the chip's own, another click gives it back. The switches for the background work the same way: they show what the chip has now.
+
 **Reset all styles** at the bottom of an open chip removes its style overrides, so it follows the chip area settings again.
 
 > [!TIP]
@@ -1909,7 +1908,7 @@ Chip
 | :--------------------------- | :-------- | :------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `chips`                      | `list`    | —             | The list of chips to display. Each entry is an object with its own settings (see below).                                                                                                                                                                                                              |
 | `chip_area_position`         | `string`  | `bottom-left` | Where the chips row is positioned.                                                                                                                                                                                                                                                                    |
-| `chip_area_layout`           | `string`  | `wrap`        | Row behavior. `wrap` moves overflowing chips to a new line, `horizontal-scroll` keeps them on one line with a hidden scrollbar and edge fades, `vertical-scroll` stacks them in a scrollable column, `grid` arranges them in equal columns. `scroll` is accepted as an alias for `horizontal-scroll`. |
+| `chip_area_layout`           | `string`  | `wrap`        | How the chips line up. `wrap`: in rows, with a new row when one is full. `grid`: in columns of the same width. `horizontal-scroll`: in one row you can swipe. `vertical-scroll`: in one column you can swipe. The older name `scroll` still works for `horizontal-scroll`.                            |
 | `chip_area_columns`          | `number`  | `1`           | Number of equal-width columns when `chip_area_layout: grid` is active.                                                                                                                                                                                                                                |
 | `chip_area_align`            | `string`  | `start`       | How chips align inside the chip area. Options: `start`, `center`, `end`, `spread`. |
 | `chip_area_width`            | `string`  | —             | Limits the full row width (e.g., `60%` or `200px`). Useful to place the chips row next to the top text instead of spanning the card.                                                                                                                                                                  |
@@ -1922,14 +1921,14 @@ Chip
 | `chip_area_scroll_count`     | `number`  | —             | Number of chips visible at once when using a scroll layout. Enables snap-scrolling through pages of chips.                                                                                                                                                                                            |
 | `chip_area_grouped`          | `boolean` | `false`       | Wraps all chips into a single shared background container instead of styling each chip individually. Requires `chip_area_background: true`.                                                                                                                                                           |
 | `chip_area_full_width`       | `boolean` | `false`       | Stretches each chip to fill the available row width. Useful in combination with `chip_area_scroll_count` or grid layouts.                                                                                                                                                                             |
-| `chip_text_size`             | `string`  | —             | Font size of the chip value text. Accepts any CSS size value (e.g., `16px`, `1.2em`).                                                                                                                                                                                                                 |
+| `chip_text_size`             | `string`  | —             | Font size of the chip value text. Accepts any CSS size value (e.g., `16px`, `1.2em`). As with every size of the chips, a bare number means pixels.                                                                                                                                                                                                                 |
 | `chip_label_size`            | `string`  | —             | Font size of the chip name label.                                                                                                                                                                                                                                                                     |
 | `chip_icon_size`             | `string`  | —             | Global icon size for all chips.                                                                                                                                                                                                                                                                       |
 | `chip_icon_padding`          | `string`  | —             | Global padding around the icon for all chips.                                                                                                                                                                                                                                                         |
-| `chip_icon_background`       | `boolean` | `false`       | Adds a background behind the icon area of each chip.                                                                                                                                                                                                                                                  |
-| `chip_area_background`       | `boolean` | `false`       | Adds a styled background behind each chip (the style is controlled by `card_background_style`).                                                                                                                                                                                                       |
-| `card_background_style`      | `string`  | `frosted`     | Visual treatment used when chip backgrounds are enabled. Options: `frosted` (translucent glass), `contrast` (solid and readable), `theme` (uses Home Assistant theme colors).                                                                                                                         |
-| `chip_area_separator`        | `boolean` | `false`       | Adds a thin divider line between chips. Only visible when `chip_area_grouped` is enabled.                                                                                                                                                                                                             |
+| `chip_icon_background`       | `boolean` | `false`       | Puts a small tile behind every icon.                                                                                                                                                                                                                                                                  |
+| `chip_area_background`       | `boolean` | `false`       | Gives every chip a background; `card_background_style` sets its look.                                                                                                                                                                                                                                 |
+| `card_background_style`      | `string`  | `frosted`     | Visual treatment used when chip backgrounds are enabled. Options: `frosted` (translucent glass), `contrast` (solid and readable), `theme` (uses Home Assistant theme colors, for the text too).                                                                                                                         |
+| `chip_area_separator`        | `boolean` | `false`       | Draws a thin line between the chips. Needs `chip_area_grouped`.                                                                                                                                                                                                                                       |
 | `chip_background_color`      | `string`  | —             | Custom background color applied to all chips. Accepts any CSS color value, including `rgba()`.                                                                                                                                                                                                        |
 | `chip_icon_background_color` | `string`  | —             | Custom background color for the icon area of all chips.                                                                                                                                                                                                                                               |
 | `chip_area_background_color` | `string`  | —             | Custom background color for the grouped container when `chip_area_grouped` is enabled.                                                                                                                                                                                                                |
@@ -1945,12 +1944,12 @@ Each entry inside the `chips` list accepts the following keys.
 
 | Option                  | Type      | Default     | Description                                                                                                                                                                                                                                                                                                                                                                                    |
 | :---------------------- | :-------- | :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entity`                | `string`  | —           | **Required.** Any sensor, binary_sensor, or weather entity. Pointing it at the weather entity shows the current state (e.g., `Sunny`).                                                                                                                                                                                                                                                         |
-| `attribute`             | `string`  | —           | Read a specific attribute of the entity instead of its state (e.g., `humidity` on a weather entity).                                                                                                                                                                                                                                                                                           |
-| `forecast`              | `string`  | —           | Set to `daily` or `hourly` to show forecast data instead of live entity data. The chip's name is generated automatically (day names for daily, time for hourly). Requires the entity to be a weather entity.                                                                                                                                                                                   |
-| `forecast_offset`       | `number`  | `0`         | Which forecast entry to display. `0` = today/now, `1` = tomorrow/next hour, and so on. Daily goes up to 6, hourly up to 23. When your weather service sends fewer entries, a chip past the last one stays hidden instead of showing the last entry twice.                                                                                                                                                                                                                                                                    |
+| `entity`                | `string`  | —           | **Required.** The entity the chip shows, of any kind. A weather entity without an attribute shows the weather in words, like "Sunny".                                                                                                                                                                                                                                                          |
+| `attribute`             | `string`  | —           | Shows this attribute instead of the state, for example `humidity` of a weather entity.                                                                                                                                                                                                                                                                                                         |
+| `forecast`              | `string`  | —           | `daily` or `hourly` shows the forecast of a weather entity instead of the current value. Without a `name` the chip is called after the day or the hour.                                                                                                                                                                                                                                        |
+| `forecast_offset`       | `number`  | `0`         | How far ahead the chip looks, in days or hours: `0` is today or this hour, at most `6` days or `23` hours.                  When your weather service sends fewer entries, a chip past the last one stays hidden instead of showing the last entry twice.                                                                                                                                                                                                                                                                    |
 | `forecast_precision`    | `number`  | —           | Maximum number of decimal places for forecast values (0–2). Only limits the number shown; trailing zero decimals are trimmed (e.g. a whole number stays without a decimal point even at precision `1` or `2`).                                                                                                                                                                                 |
-| `value_precision`       | `number`  | —           | Forces the chip's main value to always show exactly this many decimal places (0–2), padding with zeros if needed (e.g. `22` becomes `22.0` at precision `1`). Leave unset to use Home Assistant's own display precision for the entity/attribute ("Auto"). Does not apply to forecast chips — use `forecast_precision` for those.                                                              |
+| `value_precision`       | `number`  | —           | Forces the chip's main value to always show exactly this many decimal places (0–2), padding with zeros if needed (e.g. `22` becomes `22.0` at precision `1`). The unit stays. Leave unset to use Home Assistant's own display precision for the entity/attribute ("Auto"). Does not apply to forecast chips — use `forecast_precision` for those.                                                              |
 | `unit_format`           | `string`  | —           | Replaces the unit shown after the value. Placed directly after the value with no space, e.g. `°` turns `12 °C` into `12°`.                                                                                                                                                                                                                                                                     |
 | `date_format`           | `string`  | —           | Prints a date or time with codes, like Home Assistant templates: `%a` day name, `%A` long day name, `%d` day, `%m` month, `%b`/`%B` month name, `%y`/`%Y` year, `%H` hour (24 h), `%I` hour (12 h), `%M` minute, `%S` second, `%p` AM/PM. A `-` after `%` drops the leading zero (`%-d` prints `5`). Works on the label of a forecast chip (`%a %-d.` prints `Thu 12.`) and on a value that is a point in time, such as `next_rising` of `sun.sun` (`%H:%M`). Without a code the usual text stays. |
 | `bearing_format`        | `string`  | `degrees`   | Shows a wind direction as degrees (`degrees`, the number as Home Assistant delivers it, e.g. `250`; add `unit_format: °` for the sign; with `bearing_icon` or `bearing_speed` the sign is added), as a compass point (`cardinal`, e.g. `WSW`) or as both (`both`, e.g. `WSW 250°`). Works on the `wind_bearing` attribute of a weather entity, live or forecast, and on sensors with the `wind_direction` device class. Compass points are in German or English. See [Wind compass](#wind-compass) for an image.                                                                     |
@@ -1962,18 +1961,18 @@ Each entry inside the `chips` list accepts the following keys.
 | `hide_icon`             | `boolean` | `false`     | Hides the icon for this chip.                                                                                                                                                                                                                                                                                                                                                                  |
 | `hide_label`            | `boolean` | `false`     | Hides the name label for this chip.                                                                                                                                                                                                                                                                                                                                                            |
 | `hide_value`            | `boolean` | `false`     | Hides the value text for this chip.                                                                                                                                                                                                                                                                                                                                                            |
-| `fancy_unit`            | `boolean` | `false`     | Renders the temperature unit as a small superscript next to the value. Only works when reading a `temperature` attribute from a weather entity.                                                                                                                                                                                                                                                |
+| `fancy_unit`            | `boolean` | `false`     | Prints the unit small and raised behind the number. For the temperature of a weather entity and for temperature sensors.                                                                                                                                                                                                                                                                       |
 | `width`                 | `string`  | —           | Limits the chip's width in pixels. Use `200px` (or `200`, which is normalized to `200px`). Required for marquee overflow.                                                                                                                                                                                                                                                                      |
 | `height`                | `string`  | —           | Sets the chip height in pixels. Use `40px` (or `40`, which is normalized to `40px`).                                                                                                                                                                                                                                                                                                           |
 | `overflow`              | `string`  | `ellipsis`  | How text exceeding `width` is handled. Options: `ellipsis` (cuts off with `…`), `clip` (cuts off without indicator), `wrap` (breaks onto a second line), `marquee` (scrolls horizontally).                                                                                                                                                                                                     |
 | `label_overflow`        | `string`  | `ellipsis`  | How the name label handles overflow. Same options as `overflow`.                                                                                                                                                                                                                                                                                                                               |
-| `marquee_speed`         | `number`  | `30`        | Scroll speed in pixels per second when any overflow mode is `marquee` (`overflow`, `label_overflow`, or `sub_value_overflow`). Minimum `5`.                                                                                                                                                                                                                                                    |
+| `marquee_speed`         | `number`  | `30`        | How fast running text moves, in pixels per second, from `5`. For `marquee` in `overflow`, `label_overflow` and `sub_value_overflow`.                                                                                                                                                                                                                                                           |
 | `marquee_rtl`           | `boolean` | `false`     | Reverses marquee direction (scrolls right-to-left) for all marquee-based text overflows.                                                                                                                                                                                                                                                                                                       |
-| `tap_action`            | `object`  | `more-info` | A standard Home Assistant [tap action](https://www.home-assistant.io/dashboards/actions/) scoped to this chip.                                                                                                                                                                                                                                                                                 |
+| `tap_action`            | `object`  | `more-info` | What a tap on this chip does, written like any [action in Home Assistant](https://www.home-assistant.io/dashboards/actions/).                                                                                                                                                                                                                                                                  |
 | `area` | `number` | `1` | `2` puts the chip into the second chip area (`chip_area_2`). Freely placed chips (`position: custom`) belong to no area. |
 | `visibility`            | `list`    | —           | Shows the chip only while every condition in the list holds. Same format as the `visibility` of Home Assistant cards: `state`, `numeric_state`, `screen`, `user`, `time`, and `and`/`or`/`not` groups. Hidden chips leave no gap. See [Show chips only when they matter](#chip-visibility). |
 | `name_sensor`           | `string`  | —           | An entity whose state (or attribute) is used as the chip's dynamic name label. Updates in real time.                                                                                                                                                                                                                                                                                           |
-| `name_attribute`        | `string`  | —           | Reads a specific attribute from the `name_sensor` entity instead of its state.                                                                                                                                                                                                                                                                                                                 |
+| `name_attribute`        | `string`  | —           | Takes the label from this attribute of `name_sensor`.                                                                                                                                                                                                                                                                                                                                          |
 | `hide_sub_value`        | `boolean` | `false`     | Hides the optional secondary value.                                                                                                                                                                                                                                                                                                                                                            |
 | `sub_value_entity`      | `string`  | —           | Entity used for the secondary value.                                                                                                                                                                                                                                                                                                                                                           |
 | `sub_value_attribute`   | `string`  | —           | Attribute read from `sub_value_entity` instead of its state. On a forecast chip, `templow` shows the daily low next to the high. |
@@ -1998,18 +1997,18 @@ Every chip can override the global row styles individually. This is what makes i
 | `padding`               | `string`  | —       | Overrides the chip padding for this chip only.                                                                                                                                            |
 | `text_size`             | `string`  | —       | Overrides the value text size for this chip.                                                                                                                                              |
 | `label_size`            | `string`  | —       | Overrides the name label text size for this chip.                                                                                                                                         |
-| `label_weight`          | `string`  | —       | Font weight of the name label (e.g., `500`, `600`, `700`).                                                                                                                                |
+| `label_weight`          | `string`  | —       | How bold the label is, from `300` to `900`.                                                                                                                                               |
 | `inner_gap`             | `string`  | —       | Overrides the icon/text gap for this chip.                                                                                                                                                |
 | `icon_size`             | `string`  | —       | Overrides the icon size for this chip.                                                                                                                                                    |
 | `icon_padding`          | `string`  | —       | Overrides the icon padding for this chip.                                                                                                                                                 |
 | `icon_background`       | `boolean` | —       | Overrides the global `chip_icon_background` for this chip.                                                                                                                                |
 | `icon_background_color` | `string`  | —       | Custom background color for the icon area. Accepts any CSS color value, including `rgba()`.                                                                                               |
-| `align`                 | `string`  | —       | Content alignment within this chip. Options: `start`, `center`, `end`.                                                                                                                    |
-| `value_weight`          | `string`  | —       | Font weight of the value text (e.g., `500`, `600`, `700`).                                                                                                                                |
+| `align`                 | `string`  | —       | Content alignment within this chip. Options: `start`, `center`, `end`, `spread`.                                                                                                                    |
+| `value_weight`          | `string`  | —       | How bold the value is, from `300` to `900`.                                                                                                                                               |
 | `sub_value_size`        | `string`  | —       | Overrides the secondary value text size for this chip.                                                                                                                                    |
-| `sub_value_weight`      | `string`  | —       | Font weight of the secondary value (e.g., `500`, `600`, `700`).                                                                                                                           |
+| `sub_value_weight`      | `string`  | —       | How bold the second value is, from `300` to `900`.                                                                                                                                        |
 | `text_gap`              | `string`  | —       | Overrides the gap between the name label and value for this chip.                                                                                                                         |
-| `chip_round`            | `boolean` | `false` | Forces a fully rounded (pill) shape on this chip.                                                                                                                                         |
+| `chip_round`            | `boolean` | `false` | Rounds the ends of the chip completely, like a pill.                                                                                                                                      |
 
 ### Ring & Bar gauge options
 
@@ -2021,7 +2020,7 @@ Setting `type` to `ring` or `bar` turns a chip into a circular or linear gauge i
 | `ring_min` / `bar_min`                       | `number` | `0`             | Minimum value for the gauge range.                                                                                                                                         |
 | `ring_max` / `bar_max`                       | `number` | `100`           | Maximum value for the gauge range.                                                                                                                                         |
 | `ring_width` / `bar_height`                  | `number` | `4`             | Thickness of the ring stroke, or height of the bar, in pixels.                                                                                                             |
-| `ring_gap` / `bar_gap`                       | `number` | `3`             | Gap between the gauge and the chip content in pixels.                                                                                                                      |
+| `ring_gap` / `bar_gap`                       | `number` | `3` / `4`       | Gap between the gauge and the chip content in pixels.                                                                                                                      |
 | `ring_color` / `bar_color`                   | `string` | _theme primary_ | Color of the filled portion. Accepts any CSS color.                                                                                                                        |
 | `ring_threshold_mode` / `bar_threshold_mode` | `string` | —               | How thresholds are applied. `solid` fills the whole gauge with the matched color. `segments` draws each range as a separate arc/segment. `gradient` blends between colors. |
 | `ring_thresholds` / `bar_thresholds`         | `list`   | —               | A list of `{ value, color }` entries. The gauge changes color once the value passes a threshold.                                                                           |
@@ -2048,11 +2047,11 @@ chips:
 
 #### Forecast chips
 
-By default, a chip reads the current state of its entity. Setting `forecast` to `daily` or `hourly` switches it to forecast mode instead. In this mode, the chip subscribes to the weather entity's forecast data and displays a specific future entry.
+With `forecast: daily` or `forecast: hourly` a chip looks ahead: it shows one entry of the forecast your weather entity offers, and updates when a new forecast comes in.
 
-Use `forecast_offset` to pick which entry: `0` is today (or now), `1` is tomorrow (or the next hour), and so on. The chip automatically generates a name label: day names like "Mon", "Tue" for daily, or times like "14:00" for hourly. You can still override this with `name` if you want a custom label.
+`forecast_offset` picks the entry, counted in days or hours from now; `0` is the current one. The chip labels itself with the weekday ("Mon") or the hour ("14:00"). Your own `name` replaces that.
 
-When using `icon: weather` on a forecast chip, the icon matches the **forecasted** condition for that entry, not the current weather.
+`icon: weather` shows the weather of that day or hour, not the weather right now.
 
 ```yaml
 chips:
@@ -2313,7 +2312,7 @@ chips:
     background: true
 ```
 
-This places the temperature chip 20px from the right and 10px from the top, independent of where the chips row sits. The `position_anchor` uses the same 9-cell grid as the other position options (`top-left`, `center`, `bottom-right`, etc.).
+The temperature now sits 20 pixels from the right edge and 10 from the top, wherever the chip area is. `position_anchor` takes one of nine places, from `top-left` over `center` to `bottom-right`.
 
 Free-positioned chips can still use all the same styling and forecast options as regular chips.
 
@@ -2377,7 +2376,7 @@ chips:
     icon: mdi:water-percent
 ```
 
-You can add color thresholds that change the gauge color when the value passes a certain point. Threshold colors support three modes: `solid` fills the entire gauge with the matching threshold color, `segments` draws each threshold range as a separate colored arc/segment, and `gradient` blends smoothly between threshold colors.
+A gauge can change its color with the value. List the values and the color that starts at each. With `solid` the whole gauge takes the color of the step it has reached, `segments` shows all steps next to each other, and `gradient` lets one color run into the next.
 
 ```yaml
 chips:
@@ -2897,7 +2896,7 @@ You can replace the default MDI icons inside a chip with your own animated SVG f
 
 1. Download the SVG icons and name them after the weather conditions (such as `sunny.svg` or `rainy.svg`). The names for the states are standardized; you can find the possible weather states in the official [HA documentation](https://www.home-assistant.io/integrations/weather/#condition-mapping).
 2. Put the files into a folder like `config/www/weather-icons/`.
-3. In your chip config, set `icon` to `weather` and add the folder path to `icon_path`:
+3. Give the chip `icon: weather` and the folder as `icon_path`:
 
 ```yaml
 chips:
@@ -2927,6 +2926,7 @@ The card then resolves the icon by the current weather state. For example, `rain
 - `atmo-weather-card-editor.js`
 - `figtree-latin-wght-normal.woff2`
 - `figtree-latin-ext-wght-normal.woff2`
+- `house-*.webp`, six pictures, for the Home layout
 
 #### Changes are not visible after update
 
@@ -3069,7 +3069,7 @@ Check the values under **Developer Tools** › **States** on your weather entity
 
 1. On "Auto" (no `value_precision` set), decimal places follow Home Assistant's own **Display Precision** for that entity/attribute (**Settings → Devices & services → Entities** → your entity → **Advanced settings**). The card does not control this.
 2. Set `value_precision` (`0`, `1`, or `2`) on the chip to force an exact number of decimals regardless of the entity's own precision.
-3. The unit comes from the entity's `unit_of_measurement`. If the entity has none, set `unit_format` on the chip to show a unit of your own.
+3. The unit comes from Home Assistant, for a sensor from its `unit_of_measurement`. If there is none, set `unit_format` on the chip to show a unit of your own.
 
 #### Performance is weak on older devices
 

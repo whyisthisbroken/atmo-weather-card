@@ -1,6 +1,6 @@
 // Sun path chip (chip type "sun_path"): a flat arc from sunrise to sunset with
 // the sun on it, and at night the moon on its way to the next sunrise.
-import { formatDateCodes, hasDateCodes, timeFormatOptions } from "./atmo-weather-helpers.js";
+import { clockText, formatDateCodes, hasDateCodes } from "./atmo-weather-helpers.js";
 
 const DAY_MS = 86400000;
 // Home Assistant moves next_rising / next_setting to the next day at the
@@ -48,7 +48,7 @@ export function sunPathState(sun, now = Date.now()) {
 export function sunPathTime(date, dateFormat, locale) {
   const lang = (locale && locale.language) || undefined;
   if (hasDateCodes(dateFormat)) return formatDateCodes(date, dateFormat, lang);
-  return date.toLocaleTimeString(lang, { hour: "numeric", minute: "2-digit", ...timeFormatOptions(locale) });
+  return clockText(date, lang, locale);
 }
 
 // The arc as inline SVG, 100 x 36 units: horizon, the whole way dashed, the

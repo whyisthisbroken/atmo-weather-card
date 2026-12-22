@@ -2,11 +2,12 @@
  * ATMO WEATHER CARD — VISUAL EDITOR
  * Visual editor for the atmo weather card.
  */
-import { LitElement, html, css, svg } from "lit";
+import { LitElement, html, nothing, svg } from "lit";
 import {
   AREA2_DEFAULT_POSITION,
   CONFIG_DEFAULTS,
   PERF_PRESETS,
+  areaTwoConfig,
   chipArea,
   hasOwnImage,
   HOUSE_PLACEMENT,
@@ -23,11 +24,14 @@ import {
   ownChipFromLayout,
   curveHasChips,
 } from "./atmo-weather-config.js";
-import { layoutChipLabel } from "./atmo-weather-helpers.js";
-import { editorLanguage, makeTranslator } from "./atmo-weather-i18n.js";
+import { cssSize, layoutChipLabel } from "./atmo-weather-helpers.js";
+import { addTranslations, editorLanguage, makeTranslator } from "./atmo-weather-i18n.js";
+import { TRANSLATION_ROWS } from "./atmo-weather-i18n-strings.js";
 import { isBearingChip } from "./atmo-weather-compass.js";
 import { checkConditions } from "./atmo-weather-conditions.js";
+import { editorStyles } from "./atmo-weather-editor-styles.js";
 import { folderImageCandidates } from "./atmo-weather-folder.js";
+addTranslations(TRANSLATION_ROWS);
 // Editor texts follow the Home Assistant language, see useLanguage().
 let t = makeTranslator("en");
 let tLang = "en";
@@ -38,15 +42,17 @@ function useLanguage(hass) {
   t = makeTranslator(lang);
 }
 const tOpts = (opts) => opts.map((o) => ({ ...o, label: t(o.label) }));
+// Options to pick from, written as { value: label }.
+const asOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 // Chip visibility: the condition types the editor offers. and/or/not groups
 // work too, but only in YAML.
-const VIS_TYPES = [
-  { value: "state", label: "Entity state" },
-  { value: "numeric_state", label: "Entity value" },
-  { value: "screen", label: "Screen size" },
-  { value: "time", label: "Time and weekday" },
-  { value: "user", label: "User" },
-];
+const VIS_TYPES = asOptions({
+  state: "Entity state",
+  numeric_state: "Entity value",
+  screen: "Screen size",
+  time: "Time and weekday",
+  user: "User",
+});
 // The same breakpoints as Home Assistant's own visibility editor.
 const VIS_SCREENS = [
   { value: "mobile", label: "Phone", query: "(max-width: 767px)" },
@@ -54,15 +60,15 @@ const VIS_SCREENS = [
   { value: "desktop", label: "Desktop", query: "(min-width: 1024px) and (max-width: 1279px)" },
   { value: "wide", label: "Wide screen", query: "(min-width: 1280px)" },
 ];
-const VIS_WEEKDAYS = [
-  { value: "mon", label: "Monday" },
-  { value: "tue", label: "Tuesday" },
-  { value: "wed", label: "Wednesday" },
-  { value: "thu", label: "Thursday" },
-  { value: "fri", label: "Friday" },
-  { value: "sat", label: "Saturday" },
-  { value: "sun", label: "Sunday" },
-];
+const VIS_WEEKDAYS = asOptions({
+  mon: "Monday",
+  tue: "Tuesday",
+  wed: "Wednesday",
+  thu: "Thursday",
+  fri: "Friday",
+  sat: "Saturday",
+  sun: "Sunday",
+});
 const VIS_LABELS = {
   condition: "Type of condition",
   entity: "Entity",
@@ -188,7 +194,8 @@ function layoutLook(cfg) {
       cfg.weather_entity || "",
       cfg.sun_entity || "sun.sun",
     ) || {};
-  const { chips, ...rest } = base;
+  const rest = { ...base };
+  delete rest.chips;
   return withoutLayoutNudges(usesBundledHouse(cfg) ? { ...rest, ...HOUSE_PLACEMENT } : rest, cfg);
 }
 // A deep copy of a config (plain JSON data), for Undo.
@@ -361,10 +368,10 @@ const HELPERS = Object.freeze({
   cloud_coverage_entity: "Sets the amount of clouds. A sensor in %.",
   visibility_entity: "Low visibility makes haze. Sensors in km, mi, m, ft or yd.",
   theme_entity: "An entity whose state switches between light and dark mode.",
-  card_height: "In pixels, e.g. 220. Use 'auto' for dashboard grid layouts.",
-  card_padding: "Inner padding, e.g. 16px or 12px 20px.",
+  card_height: "A number is pixels, like 220. With auto the card fills the space the dashboard gives it.",
+  card_padding: "Space between the edge and the content: 16px, or 12px 20px for top and sides.",
   card_offset: "",
-  card_tap_action: "What happens when the card is tapped.",
+  card_tap_action: "Without an action a tap does nothing.",
   css: "Styles inside the card, without card_mod. Classes and variables are listed in the docs.",
   card_full_width: "Removes side margins so the card fills edge to edge.",
   card_mask_vertical: "Adds a soft fade to the top and bottom edges.",
@@ -375,7 +382,7 @@ const HELPERS = Object.freeze({
   celestial_x: "Horizontal offset from the alignment edge, in pixels.",
   celestial_y: "Vertical offset from the alignment edge, in pixels.",
   celestial_position: "",
-  image_night: "Shown at night. Falls back to the day image if left empty.",
+  image_night: "The picture after sunset. While it is empty, the day image stays.",
   image_night_source:
     "Applies to every image of the card, the state images too. Without a sun entity the color mode decides.",
   image_transition:
@@ -390,13 +397,13 @@ const HELPERS = Object.freeze({
   image_x: "Moves the image sideways from its spot, positive to the right. Pixels or CSS, e.g. -20 or 10% (of the card width).",
   image_y: "Moves the image away from the edge it sits at (up from the bottom). Pixels or CSS, e.g. 10 or -5% (of the card height).",
   status_entity:
-    "Shows a different image when this entity is active, open, or home.",
-  status_day: "Day image shown while the status entity is active.",
-  status_night: "Night image shown while the status entity is active.",
-  chip_area_columns: "Number of equal-width columns in grid layout.",
+    "While this entity is on, open or home, the card shows the two images below.",
+  status_day: "Takes the place of the day image during that time.",
+  status_night: "Takes the place of the night image during that time.",
+  chip_area_columns: "How many chips sit side by side.",
   chip_area_align: "Horizontal alignment of chips within the container.",
   card_background_style:
-    "Frosted: translucent glass effect. Contrast: solid and readable. Theme: follows your HA theme colours.",
+    "Frosted lets the sky shine through, Contrast is easier to read, Theme looks like your other cards.",
   custom_cards_css_class:
     "Adds a CSS class to the embedded cards container (useful with card_mod).",
   perf_mode: "Choose a preset or fine-tune each setting below.",
@@ -443,200 +450,79 @@ const HELPERS = Object.freeze({
   seasonal_meteors:
     "Many more shooting stars on the nights of the Quadrantids, Lyrids, Eta Aquariids, Perseids, Orionids, Leonids and Geminids, all from one point in the sky.",
 });
+// The fields of a chip, tab by tab.
 const CHIP_LABELS = Object.freeze({
+  // Data
   entity: "Entity",
   attribute: "Attribute",
+  // Text
   name: "Label",
   name_sensor: "Label Entity",
   name_attribute: "Label Attribute",
-  sub_value_entity: "Sub Value Entity",
-  sub_value_attribute: "Sub Value Attribute",
-  gauge_entity: "Value Entity",
-  gauge_attribute: "Value Attribute",
-  width: "Width",
-  overflow: "Value overflow",
-  label_overflow: "Label overflow",
-  sub_value_overflow: "Sub value overflow",
-  marquee_speed: "Scroll speed",
-  marquee_rtl: "Right-to-left",
-  icon: "Icon",
-  icon_path: "Icon folder",
-  tap_action: "Tap Action",
-  unit_format: "Custom unit",
   date_format: "Date format",
+  unit_format: "Custom unit",
   bearing_format: "Wind direction as",
   bearing_icon: "Wind direction icon",
-  text_size: "Value text size",
-  label_size: "Label text size",
-  inner_gap: "Icon/text gap",
-  text_gap: "Label/value gap",
-  padding: "Chip padding",
+  sub_value_entity: "Sub Value Entity",
+  sub_value_attribute: "Sub Value Attribute",
+  label_overflow: "Label overflow",
+  overflow: "Value overflow",
+  sub_value_overflow: "Sub value overflow",
+  // Icon
+  icon: "Icon",
+  icon_path: "Icon folder",
+  // Look
+  gauge_entity: "Value Entity",
+  gauge_attribute: "Value Attribute",
+  // Tap
+  tap_action: "Tap Action",
 });
 const CHIP_HELPERS = Object.freeze({
-  name_sensor: "Use a sensor value as the label instead.",
-  width: "e.g. 200px or 60%. Constrains the chip width.",
-  label_overflow: "How label text behaves when it is too long.",
-  icon: "MDI icon, or type 'weather' for a dynamic icon.",
-  icon_path: "e.g. /local/weather-icons/",
-  forecast_offset: "0 = today/now, 1 = tomorrow/next hour, etc.",
+  name_sensor: "The label shows the value of this entity.",
+  label_overflow: "What happens to a label that does not fit.",
+  icon_path: "Your own SVG icons, for example /local/weather-icons/",
   date_format: "Codes like %a (day), %d.%m. (date) or %H:%M (time). Empty shows the usual text.",
 });
-const KEY_ORDER = Object.freeze([
-  "type",
-  "name",
-  "entity",
-  "weather_entity",
-  "precipitation_entity",
-  "wind_speed_entity",
-  "wind_bearing_entity",
-  "temperature_entity",
-  "humidity_entity",
-  "dew_point_entity",
-  "cloud_coverage_entity",
-  "visibility_entity",
-  "sun_entity",
-  "moon_phase_entity",
-  "color_mode",
-  "card_color_mode",
-  "theme_entity",
-  "card_layout",
-  "layout_chips",
-  "card_style",
-  "card_height",
-  "card_padding",
-  "card_square",
-  "celestial_size",
-  "celestial_position",
-  "celestial_alignment",
-  "celestial_x",
-  "celestial_y",
-  "image_day",
-  "image_night",
-  "image_night_source",
-  "image_transition",
-  "image_folder",
-  "image_folder_type",
-  "image_scale",
-  "image_max_width",
-  "image_alignment",
-  "status_entity",
-  "status_day",
-  "status_night",
-  "chip_area_position",
-  "card_hide_text",
-  "chip_area_hide",
-  "chip_text_size",
-  "chip_label_size",
-  "chip_area_layout",
-  "chip_area_columns",
-  "chip_area_scroll_count",
-  "chip_area_align",
-  "chip_area_width",
-  "chip_area_height",
-  "chip_area_full_width",
-  "chip_padding",
-  "chip_area_padding",
-  "chip_area_gap",
-  "chip_gap",
-  "chip_text_gap",
-  "chip_icon_size",
-  "chip_style",
-  "chip_area_background",
-  "chip_area_grouped",
-  "chip_area_separator",
-  "chip_background_color",
-  "chip_icon_background_color",
-  "chip_area_background_color",
-  "card_background_style",
-  "card_tap_action",
-  "hold_action",
-  "double_tap_action",
-  "card_offset",
-  "card_full_width",
-  "card_mask_vertical",
-  "card_mask_horizontal",
-  "card_stack_order",
-  "card_filter_clouds",
-  "card_filter_sun",
-  "chip_icon_background",
-  "custom_cards_position",
-  "custom_cards_css_class",
-  "perf_mode",
-  "perf_fps",
-  "animation_speed",
-  "bird_animation_speed",
-  "star_animation_speed",
-  "perf_cloud_quality",
-  "perf_effects",
-  "perf_fauna",
-  "perf_dpr",
-  "fauna_bird_density",
-  "fauna_plane_density",
-  "fauna_bird_flock_size",
-  "fauna_birds_at_night",
-  "fauna_birds",
-  "fauna_planes",
-  "fauna_plane_speed",
-  "wind_style",
-  "leaf_density",
-  "wind_compass",
-  "wind_compass_position",
-  "wind_compass_cardinal",
-  "wind_compass_degrees",
-  "wind_compass_speed",
-  "wind_compass_background",
-  "effect_blue_hour",
-  "effect_golden_hour",
-  "effect_sun_rays",
-  "effect_haze",
-  "effect_ground_mist",
-  "effect_frost",
-  "effect_cloud_coverage",
-  "effect_shooting_stars",
-  "shooting_star_rate",
-  "effect_comets",
-  "comet_rate",
-  "rain_density",
-  "effect_rain_splash",
-  "snow_density",
-  "effect_snow_edge",
-  "effect_spill",
-  "effect_text_scrim",
-  "seasonal",
-  "seasonal_lights_style",
-  "seasonal_lights",
-  "seasonal_flyovers",
-  "seasonal_star",
-  "seasonal_fireworks",
-  "seasonal_meteors",
-  "forecast_curve",
-  "forecast_curve_height",
-  "chip_area_2",
-  "chips",
-  "css",
-  "custom_cards",
-]);
+// The order of the options in the YAML the editor writes, by topic. Keys the
+// editor does not know follow after these, custom_cards always comes last.
+const KEY_ORDER = Object.freeze(
+  `
+  type name entity
+  weather_entity precipitation_entity wind_speed_entity wind_bearing_entity temperature_entity humidity_entity
+  dew_point_entity cloud_coverage_entity visibility_entity sun_entity moon_phase_entity
+  color_mode card_color_mode theme_entity
+  card_layout layout_chips card_style card_height card_padding card_square
+  celestial_size celestial_position celestial_alignment celestial_x celestial_y
+  image_day image_night image_night_source image_transition image_folder image_folder_type image_scale
+  image_max_width image_alignment status_entity status_day status_night
+  chip_area_position card_hide_text chip_area_hide chip_text_size chip_label_size
+  chip_area_layout chip_area_columns chip_area_scroll_count chip_area_align chip_area_width chip_area_height
+  chip_area_full_width chip_padding chip_area_padding chip_area_gap chip_gap chip_text_gap chip_icon_size
+  chip_style chip_area_background chip_area_grouped chip_area_separator
+  chip_background_color chip_icon_background_color chip_area_background_color card_background_style
+  card_tap_action hold_action double_tap_action
+  card_offset card_full_width card_mask_vertical card_mask_horizontal card_stack_order
+  card_filter_clouds card_filter_sun chip_icon_background custom_cards_position custom_cards_css_class
+  perf_mode perf_fps animation_speed bird_animation_speed star_animation_speed perf_cloud_quality perf_effects
+  perf_fauna perf_dpr
+  fauna_bird_density fauna_plane_density fauna_bird_flock_size fauna_birds_at_night fauna_birds fauna_planes
+  fauna_plane_speed
+  wind_style leaf_density wind_compass wind_compass_position wind_compass_cardinal wind_compass_degrees
+  wind_compass_speed wind_compass_background
+  effect_blue_hour effect_golden_hour effect_sun_rays effect_haze effect_ground_mist effect_frost
+  effect_cloud_coverage effect_shooting_stars shooting_star_rate effect_comets comet_rate
+  rain_density effect_rain_splash snow_density effect_snow_edge effect_spill effect_text_scrim
+  seasonal seasonal_lights_style seasonal_lights seasonal_flyovers seasonal_star seasonal_fireworks seasonal_meteors
+  forecast_curve forecast_curve_height chip_area_2 chips css
+  `
+    .trim()
+    .split(/\s+/),
+);
+// What "Reset all styles" removes from a chip.
 const CHIP_STYLE_OVERRIDE_KEYS = Object.freeze([
-  "style",
-  "align",
-  "background",
-  "icon_background",
-  "background_color",
-  "icon_background_color",
-  "padding",
-  "text_size",
-  "label_size",
-  "inner_gap",
-  "text_gap",
-  "icon_size",
-  "icon_padding",
-  "width",
-  "height",
-  "value_weight",
-  "label_weight",
-  "chip_round",
-  "sub_value_size",
-  "sub_value_weight",
+  ...["style", "align", "chip_round", "width", "height", "padding", "inner_gap", "text_gap"],
+  ...["background", "background_color", "icon_background", "icon_background_color", "icon_size", "icon_padding"],
+  ...["text_size", "value_weight", "label_size", "label_weight", "sub_value_size", "sub_value_weight"],
 ]);
 const TOP_LEVEL_NUMBER_FIELDS = Object.freeze([
   "card_stack_order",
@@ -731,173 +617,93 @@ const CHIP_BOOLEAN_FIELDS = Object.freeze([
 ]);
 const CHIP_CSS_SIZE_FIELDS = Object.freeze(["width", "height"]);
 const OPT = Object.freeze({
-  color_mode: [
-    {
-      value: "ha_theme",
-      short: "HA theme",
-      label: "Follow my Home Assistant theme",
-    },
-    {
-      value: "entity",
-      short: "Entity",
-      label: "Follow another entity (e.g. the sun)",
-    },
-    { value: "force_light", short: "Light", label: "Force light mode" },
-    { value: "force_dark", short: "Dark", label: "Force dark mode" },
-  ],
-  seasonal: [
-    { value: "off", label: "Off" },
-    { value: "auto", label: "Automatic by date" },
-    { value: "christmas", label: "Always Christmas" },
-    { value: "new_year", label: "Always New Year's Eve" },
-    { value: "halloween", label: "Always Halloween" },
-    { value: "meteors", label: "Always a meteor night" },
-  ],
-  seasonal_lights_style: [
-    { value: "warm", label: "Warm white" },
-    { value: "multi", label: "Colourful" },
-  ],
-  wind_compass: [
-    { value: "off", label: "Off" },
-    { value: "arrow", label: "Wind arrow" },
-    { value: "rose", label: "Compass rose" },
-    { value: "pill", label: "Compass chip" },
-    { value: "band", label: "Compass band" },
-    { value: "vane", label: "Wind vane" },
-    { value: "ticks", label: "Tick ring" },
-    { value: "badge", label: "Wind badge" },
-  ],
-  wind_compass_position: [
-    { value: "auto", label: "Automatic" },
-    { value: "top-left", label: "Top left" },
-    { value: "top-center", label: "Top center" },
-    { value: "top-right", label: "Top right" },
-    { value: "bottom-left", label: "Bottom left" },
-    { value: "bottom-center", label: "Bottom center" },
-    { value: "bottom-right", label: "Bottom right" },
-  ],
-  image_night_source: [
-    { value: "sun", label: "From sunset to sunrise" },
-    { value: "theme", label: "While the card is dark (Color mode)" },
-  ],
+  seasonal: asOptions({
+    off: "Off",
+    auto: "Automatic by date",
+    christmas: "Always Christmas",
+    new_year: "Always New Year's Eve",
+    halloween: "Always Halloween",
+    meteors: "Always a meteor night",
+  }),
+  seasonal_lights_style: asOptions({ warm: "Warm white", multi: "Colourful" }),
+  wind_compass: asOptions({
+    off: "Off",
+    arrow: "Wind arrow",
+    rose: "Compass rose",
+    pill: "Compass chip",
+    band: "Compass band",
+    vane: "Wind vane",
+    ticks: "Tick ring",
+    badge: "Wind badge",
+  }),
+  wind_compass_position: asOptions({
+    auto: "Automatic",
+    "top-left": "Top left",
+    "top-center": "Top center",
+    "top-right": "Top right",
+    "bottom-left": "Bottom left",
+    "bottom-center": "Bottom center",
+    "bottom-right": "Bottom right",
+  }),
+  image_night_source: asOptions({ sun: "From sunset to sunrise", theme: "While the card is dark (Color mode)" }),
   image_folder_type: ["webp", "png", "jpg", "svg"].map((v) => ({ value: v, label: `.${v}` })),
-  forecast_curve: [
-    { value: "off", label: "Off" },
-    { value: "line", label: "Line" },
-    { value: "soft", label: "Soft line" },
-    { value: "band", label: "Band from low to high" },
-    { value: "color", label: "Colored by temperature" },
-  ],
-  card_filter_clouds: [
-    { value: "none", label: "None" },
-    { value: "darken", label: "Darken" },
-    { value: "vivid", label: "Vivid" },
-    { value: "muted", label: "Muted" },
-    { value: "warm", label: "Warm" },
-  ],
-  card_filter_sun: [
-    { value: "none", label: "None" },
-    { value: "darken", label: "Darken" },
-    { value: "vivid", label: "Vivid" },
-    { value: "muted", label: "Muted" },
-    { value: "warm", label: "Warm" },
-  ],
-  bearing_format: [
-    { value: "degrees", label: "Degrees (250)" },
-    { value: "cardinal", label: "Compass point (WSW)" },
-    { value: "both", label: "Compass point and degrees (WSW 250°)" },
-  ],
-  bearing_icon: [
-    { value: "icon", label: "Chip icon" },
-    { value: "arrow", label: "Arrow, where the wind blows" },
-    { value: "filled", label: "Filled arrow, where the wind blows" },
-    { value: "needle", label: "Compass needle, where the wind comes from" },
-  ],
-  chip_overflow: [
-    { value: "ellipsis", label: "Ellipsis (…)" },
-    { value: "marquee", label: "Scrolling text" },
-    { value: "clip", label: "Clip" },
-    { value: "wrap", label: "Wrap" },
-  ],
-  chip_area_layout: [
-    { value: "wrap", label: "Wrap" },
-    { value: "grid", label: "Grid" },
-    { value: "horizontal-scroll", label: "Scroll X" },
-    { value: "vertical-scroll", label: "Scroll Y" },
-  ],
-  chip_area_align: [
-    { value: "start", label: "Left" },
-    { value: "center", label: "Center" },
-    { value: "end", label: "Right" },
-    { value: "spread", label: "Spread" },
-  ],
+  forecast_curve: asOptions({
+    off: "Off",
+    line: "Line",
+    soft: "Soft line",
+    band: "Band from low to high",
+    color: "Colored by temperature",
+  }),
+  card_filter_clouds: asOptions({ none: "None", darken: "Darken", vivid: "Vivid", muted: "Muted", warm: "Warm" }),
+  card_filter_sun: asOptions({ none: "None", darken: "Darken", vivid: "Vivid", muted: "Muted", warm: "Warm" }),
+  bearing_format: asOptions({
+    degrees: "Degrees (250)",
+    cardinal: "Compass point (WSW)",
+    both: "Compass point and degrees (WSW 250°)",
+  }),
+  bearing_icon: asOptions({
+    icon: "Chip icon",
+    arrow: "Arrow, where the wind blows",
+    filled: "Filled arrow, where the wind blows",
+    needle: "Compass needle, where the wind comes from",
+  }),
+  chip_overflow: asOptions({ ellipsis: "Ellipsis (…)", marquee: "Scrolling text", clip: "Clip", wrap: "Wrap" }),
+  chip_area_layout: asOptions({
+    wrap: "Wrap",
+    grid: "Grid",
+    "horizontal-scroll": "Scroll X",
+    "vertical-scroll": "Scroll Y",
+  }),
+  chip_area_align: asOptions({ start: "Left", center: "Center", end: "Right", spread: "Spread" }),
 });
-const FC_ATTRIBUTES = Object.freeze([
-  { value: "condition", label: "Condition" },
-  { value: "temperature", label: "Temperature (high)" },
-  { value: "templow", label: "Temperature (low)" },
-  { value: "precipitation_probability", label: "Rain probability" },
-  { value: "precipitation", label: "Precipitation" },
-  { value: "humidity", label: "Humidity" },
-  { value: "wind_speed", label: "Wind speed" },
-  { value: "wind_bearing", label: "Wind bearing" },
-  { value: "pressure", label: "Pressure" },
-  { value: "cloud_coverage", label: "Cloud coverage" },
-  { value: "uv_index", label: "UV index" },
-]);
-const POSITION_GRIDS = Object.freeze({
-  image_alignment: {
-    cells: [
-      ["top-left", "top-center", "top-right"],
-      ["left", "center", "right"],
-      ["bottom-left", "bottom-center", "bottom-right"],
-    ],
-    valueMap: { left: "center-left", right: "center-right" },
-  },
-  custom_cards_position: {
-    cells: [
-      ["top-left", "top-center", "top-right"],
-      ["left", "center", "right"],
-      ["bottom-left", "bottom-center", "bottom-right"],
-    ],
-    valueMap: { left: "center-left", right: "center-right" },
-  },
-  celestial_alignment: {
-    cells: [
-      ["top-left", "top-center", "top-right"],
-      ["left", "center", "right"],
-      ["bottom-left", "bottom-center", "bottom-right"],
-    ],
-  },
-  chip_area_position: {
-    cells: [
-      ["top-left", "top-center", "top-right"],
-      ["left", "center", "right"],
-      ["bottom-left", "bottom-center", "bottom-right"],
-    ],
-  },
+// What a forecast chip can show.
+const FC_ATTRIBUTES = asOptions({
+  condition: "Condition",
+  temperature: "Temperature (high)",
+  templow: "Temperature (low)",
+  precipitation_probability: "Rain probability",
+  precipitation: "Precipitation",
+  humidity: "Humidity",
+  wind_speed: "Wind speed",
+  wind_bearing: "Wind bearing",
+  pressure: "Pressure",
+  cloud_coverage: "Cloud coverage",
+  uv_index: "UV index",
 });
-const PREPARED_POSITION_GRIDS = Object.freeze(
-  Object.fromEntries(
-    Object.entries(POSITION_GRIDS).map(([field, def]) => {
-      const valueMap = def.valueMap || {};
-      const reverseMap = Object.fromEntries(
-        Object.entries(valueMap).map(([k, v]) => [v, k]),
-      );
-      return [
-        field,
-        Object.freeze({
-          ...def,
-          valueMap,
-          reverseMap,
-          cellsFlat: def.cells.flat(),
-          disabledSet: new Set(def.disabled || []),
-        }),
-      ];
-    }),
-  ),
+// The nine places of a position grid, row by row.
+const SPOTS = Object.freeze(
+  ["top-", "", "bottom-"].flatMap((row) => ["left", "center", "right"].map((column) => `${row}${column}`)),
 );
-// data-mode values consumed by _onChipToggleChange / _onChipSegmentedSelect.
+// Images and embedded cards call the middle row center-left and center-right.
+const LONG_NAMES = Object.freeze(["image_alignment", "custom_cards_position"]);
+const spotName = (field, spot) =>
+  LONG_NAMES.includes(field) && (spot === "left" || spot === "right") ? `center-${spot}` : spot;
+// Where the card puts things that have no place of their own.
+const USUAL_SPOTS = Object.freeze({
+  chip_area_position: "bottom-left",
+  celestial_alignment: "top-left",
+  image_alignment: "top-right",
+});
 // Runtime defaults of number options outside the performance presets.
 const SLIDER_DEFAULTS = Object.freeze({
   image_scale: 100,
@@ -909,46 +715,357 @@ const SLIDER_DEFAULTS = Object.freeze({
   // Sun and moon are drawn with a radius of 31 px when no size is set.
   celestial_size: 62,
 });
-const TOGGLE_MODE = Object.freeze({
-  TRUE_DELETE: "true-delete",
-  FALSE_DELETE: "false-delete",
-  TRUE_FALSE_IF_DEFINED: "true-false-if-defined",
+// Font weights of label, value and second value.
+const WEIGHTS = Object.freeze([
+  { value: "", label: "Normal" },
+  { value: "500", label: "Light" },
+  { value: "600", label: "Medium" },
+  { value: "700", label: "Bold" },
+]);
+const CHIP_STYLES = asOptions({ inline: "Inline", stacked: "Stacked", vertical: "Vertical" });
+const BACKGROUNDS = asOptions({ off: "Off", frosted: "Frosted", contrast: "Contrast", theme: "Theme" });
+// The ways to choose the colors: button, explanation, the card_color_mode it
+// stores and the options it does not need.
+const COLOR_MODES = Object.freeze({
+  ha_theme: { name: "HA theme", about: "Follow my Home Assistant theme", unused: ["card_color_mode", "theme_entity"] },
+  entity: { name: "Entity", about: "Follow another entity (e.g. the sun)", unused: ["card_color_mode"] },
+  force_light: { name: "Light", about: "Force light mode", stored: "light", unused: ["theme_entity"] },
+  force_dark: { name: "Dark", about: "Force dark mode", stored: "dark", unused: ["theme_entity"] },
 });
-const SEGMENT_MODE = Object.freeze({
-  SET_OR_DELETE_EMPTY: "set-or-delete-empty",
-  TOGGLE_DELETE_IF_SAME: "toggle-delete-if-same",
-  BESIDE_OR_DELETE: "beside-or-delete",
-  SOLID_OR_DELETE: "solid-or-delete",
-});
-class AtmosphericWeatherCardEditor extends LitElement {
-  static get properties() {
-    return {
-      _config: { type: Object, state: true },
-      _colorModeState: { type: String, state: true },
-      _expandedCard: { type: Number, state: true },
-      _expandedImageRule: { type: Number, state: true },
-      _expandedChip: { type: Number, state: true },
-      _openPanel: { type: String, state: true },
-      _openSection: { type: String, state: true },
-      _cardHeightError: { type: String, state: true },
-      _layoutSwitch: { type: Object, state: true },
-    };
-  }
-  set hass(val) {
-    const old = this._hass;
-    this._hass = val;
-    if (!old && val) {
-      this.requestUpdate();
-    } else if (old && val) {
-      if (!this._hassThrottle) {
-        this._hassThrottle = true;
-        this._hassThrottleTimer = setTimeout(() => {
-          this._hassThrottle = false;
-          this._hassThrottleTimer = null;
-          this.requestUpdate();
-        }, 2000);
-      }
+const colorModeOf = ({ card_color_mode: stored, theme_entity: entity }) =>
+  Object.keys(COLOR_MODES).find((mode) => stored && COLOR_MODES[mode].stored === stored) || (entity ? "entity" : "ha_theme");
+// Options that do nothing next to the others in the config, with the reason.
+const isOff = (value) => !value || value === "off";
+const isScrolling = (cfg) => ["horizontal-scroll", "vertical-scroll"].includes(cfg.chip_area_layout);
+const WITHOUT_EFFECT = Object.freeze([
+  [(cfg) => ["light", "dark"].includes(cfg.card_color_mode), "theme_entity"],
+  [(cfg) => cfg.chip_area_layout !== "grid", "chip_area_columns"],
+  [(cfg) => !isScrolling(cfg), "chip_area_scroll_count", "chip_area_height", "chip_area_full_width"],
+  [(cfg) => !cfg.chip_area_grouped, "chip_area_separator"],
+  [(cfg) => isOff(cfg.forecast_curve), "forecast_curve_height"],
+  [(cfg) => isOff(cfg.wind_compass), ...["position", "cardinal", "degrees", "speed"].map((part) => `wind_compass_${part}`)],
+  [(cfg) => isOff(cfg.wind_compass) || cfg.wind_compass === "pill", "wind_compass_background"],
+  [(cfg) => cfg.wind_style !== "leaves", "leaf_density"],
+  [
+    (cfg) => isOff(cfg.seasonal),
+    ...["lights_style", "lights", "flyovers", "star", "fireworks", "meteors"].map((part) => `seasonal_${part}`),
+  ],
+  [(cfg) => !cfg.card_layout || !Array.isArray(cfg.chips) || !cfg.chips.length, "layout_chips"],
+]);
+// ── Building blocks ──
+// Small templates the panels are made of. The label they get is English, they
+// translate it. `field` names an option of the card and `key` one of a chip:
+// both end up as data attributes, and a control with a field turns grey while
+// its value comes from the layout (see updated()).
+const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object || {}, key);
+const trimmed = (value) => String(value ?? "").trim();
+const attributesOf = (hass, id) => (hass && hass.states && hass.states[id] && hass.states[id].attributes) || {};
+
+// box("a b", …) is a div with that class, caption(…) a translated text in a
+// span and haIcon(…) an icon, as large as its place makes it or with a size.
+const box = (className, ...content) => html`<div class=${className}>${content}</div>`;
+const caption = (className, label) => html`<span class=${className || nothing}>${t(label)}</span>`;
+const heading = (label) => box("settings-group-label", t(label));
+const haIcon = (name, { size, css = "", className } = {}) =>
+  html`<ha-icon icon=${name} class=${className || nothing} style=${size ? `--mdc-icon-size:${size}px${css}` : nothing}></ha-icon>`;
+// The wide button below a list.
+const addButton = (label, click, { iconName = "mdi:plus", className = "add-card-btn", style } = {}) =>
+  html`<button class=${className} type="button" style=${style || nothing} @click=${click}>${haIcon(iconName)} ${caption("", label)}</button>`;
+const tip = (content) => box("tip-box", haIcon("mdi:lightbulb-outline"), html`<span>${content}</span>`);
+const colorSwatch = (hex, pick) =>
+  html`<input class="chip-color-swatch" type="color" .value=${hex} @input=${(e) => pick(e.target.value)} />`;
+
+// A row of buttons to pick one value from.
+const choice = (options, { current, pick, label, field, key, name, compact, oneLine }) =>
+  html`<div
+    class="segmented ${compact ? "segmented-compact" : ""} ${name || ""}"
+    role="radiogroup"
+    aria-label=${label ? t(label) : nothing}
+    style=${oneLine ? "flex-wrap:nowrap" : nothing}
+  >
+    ${options.map(
+      (option) => html`<button
+        type="button"
+        role="radio"
+        aria-checked=${option.value === current ? "true" : "false"}
+        class=${option.value === current ? "active" : ""}
+        data-field=${field || nothing}
+        data-key=${key || nothing}
+        data-value=${String(option.value ?? "")}
+        @click=${() => pick(option.value)}
+      >
+        ${t(option.label)}
+      </button>`,
+    )}
+  </div>`;
+
+const switchRow = (label, checked, change, key) =>
+  html`<label class="toggle-row">
+    <span>${t(label)}</span>
+    <ha-switch data-key=${key || nothing} .checked=${checked} @change=${(e) => change(e.target.checked === true)}></ha-switch>
+  </label>`;
+const switches = (...rows) => html`<div class="toggle-group">${rows}</div>`;
+
+// A text field for a size or another CSS value. write gets what was typed.
+const textField = (label, value, placeholder, write, { type = "text", field, areaKey } = {}) =>
+  box(
+    "css-field",
+    caption("css-field-label", label),
+    html`<input
+      data-field=${field || nothing}
+      data-area-key=${areaKey || nothing}
+      type=${type}
+      min=${type === "number" ? "1" : nothing}
+      placeholder=${placeholder ? t(placeholder) : ""}
+      .value=${String(value ?? "")}
+      @change=${(e) => write(e.target.value)}
+    />`,
+  );
+const fieldPair = (...fields) => box("css-field-row cols-2", fields);
+// The narrow kind, for the offsets of a chip and the size of an own card.
+const smallField = (label, value, write, { placeholder, key, cardKey }) =>
+  box(
+    "offset-field",
+    html`<span class="offset-field-label">${label}</span>`,
+    html`<input
+      data-key=${key || nothing}
+      data-card-key=${cardKey || nothing}
+      type="text"
+      placeholder=${placeholder}
+      .value=${String(value || "")}
+      @change=${(e) => write(e.target.value.trim())}
+    />`,
+  );
+const group = (title, ...body) => box("settings-group", heading(title), ...body);
+const titled = (title, body) => box("settings-group", box("section-title", t(title)), body);
+
+const note = (kind, iconName, text) => box(`chip-nudge ${kind}`, haIcon(iconName, { size: 14, css: ";flex-shrink:0" }), text);
+
+const iconButton = (title, iconName, click, { disabled = false, className, field } = {}) =>
+  html`<button
+    class=${className || nothing}
+    type="button"
+    data-field=${field || nothing}
+    title=${t(title)}
+    ?disabled=${disabled}
+    @click=${click}
+  >
+    ${haIcon(iconName)}
+  </button>`;
+const clearButton = (click, field) => iconButton("Clear", "mdi:close", click, { className: "clear-btn", field });
+
+// A slider with the number next to it. Both follow each other while one is
+// used, and write runs once at the end. auto: no value of its own yet, an
+// emptied number field goes back to that (write gets undefined).
+const slider = ({ label, value, min, max, step, helper, write, auto = false, canBeAuto = false, whole = false, fallback = min }) => {
+  const share = (v) => `${Math.round(((v - min) / (max - min)) * 100)}%`;
+  const read = (e) => (whole ? parseInt(e.target.value, 10) : parseFloat(e.target.value));
+  const follow = (e, v) => {
+    const parts = e.target.closest(".awc-slider");
+    const range = parts.querySelector(".awc-slider-range");
+    range.value = v;
+    range.style.setProperty("--awc-slider-pct", share(v));
+    parts.querySelector(".awc-slider-num").value = v;
+  };
+  const typed = (e) => {
+    if (canBeAuto && !e.target.value.trim()) {
+      write(undefined);
+      return;
     }
+    const number = read(e);
+    const next = Math.min(Math.max(Number.isFinite(number) ? number : fallback, min), max);
+    follow(e, next);
+    write(next);
+  };
+  const input = (part, type, { shown, change, drag = nothing, style = nothing, placeholder = nothing }) =>
+    html`<input
+      class="awc-slider-${part}"
+      type=${type}
+      step=${step}
+      min=${min}
+      max=${max}
+      style=${style}
+      placeholder=${placeholder}
+      .value=${shown}
+      @change=${change}
+      @input=${drag}
+    />`;
+  const number = { shown: auto ? "" : String(value), change: typed, placeholder: auto ? t("Auto") : "" };
+  const range = {
+    shown: String(value),
+    change: (e) => write(read(e)),
+    drag: (e) => follow(e, read(e)),
+    style: `--awc-slider-pct:${share(value)}`,
+  };
+  return box(
+    "awc-slider",
+    box("awc-slider-head", caption("awc-slider-label", label), input("num", "number", number)),
+    input("range", "range", range),
+    helper ? box("awc-slider-helper", t(helper)) : "",
+  );
+};
+
+// Colors are stored as #rrggbb, or as rgba() when they let something through.
+function readColor(raw) {
+  const text = trimmed(raw);
+  let parts = null;
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(text);
+  if (hex) {
+    const digits = hex[1].length < 6 ? hex[1].replace(/./g, "$&$&") : hex[1];
+    parts = digits.match(/../g).map((pair) => parseInt(pair, 16));
+    if (parts.length === 4) parts[3] = Math.round((parts[3] / 255) * 100) / 100;
+  }
+  const list = /^rgba?\(([^)]+)\)$/i.exec(text);
+  if (list) parts = list[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+  if (!parts || parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  const [r, g, b, alpha = 1] = parts;
+  return { hex: `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`, alpha };
+}
+const writeColor = (hex, alpha) => {
+  if (alpha >= 1) return hex;
+  const channels = hex.slice(1).match(/../g).map((pair) => parseInt(pair, 16));
+  return `rgba(${channels.join(",")},${Math.round(alpha * 100) / 100})`;
+};
+// write gets the color as text, "" when it was cleared.
+const colorField = (label, raw, write) => {
+  const color = readColor(raw);
+  const { hex, alpha } = color || { hex: "#ffffff", alpha: 0 };
+  const clear = () =>
+    html`<button class="chip-color-clear" type="button" title=${t("Clear color")} @click=${() => write("")}>
+      ${haIcon("mdi:close", { size: 14 })}
+    </button>`;
+  const opacity = () =>
+    box(
+      "chip-color-opacity-row",
+      caption("chip-color-opacity-label", "Opacity"),
+      html`<input
+        class="chip-color-opacity"
+        type="range"
+        step="0.05"
+        min="0"
+        max="1"
+        .value=${String(alpha)}
+        @input=${(e) => write(writeColor(hex, parseFloat(e.target.value)))}
+      />`,
+      html`<span class="chip-color-opacity-val">${Math.round(alpha * 100)}%</span>`,
+    );
+  return box(
+    "chip-color-box",
+    box(
+      "chip-color-row",
+      haIcon("mdi:palette-outline", { size: 15, css: ";color:var(--secondary-text-color);flex-shrink:0" }),
+      caption("chip-color-label", label),
+      colorSwatch(hex, (next) => write(writeColor(next, alpha || 1))),
+      color ? clear() : "",
+    ),
+    color ? opacity() : "",
+  );
+};
+
+// The nine places as a grid of buttons. button(spot) says what one of them
+// looks like, which data attributes it has and what a click on it does.
+const spotButtons = (className, label, button) =>
+  html`<div class=${className} role="radiogroup" aria-label=${t(label)}>
+    ${SPOTS.map((spot) => {
+      const { look, isActive, field, value, anchor, pick } = button(spot);
+      return html`<button
+        class="${look} ${isActive ? "active" : ""}"
+        role="radio"
+        type="button"
+        data-anchor=${anchor || nothing}
+        data-field=${field || nothing}
+        data-value=${value || nothing}
+        aria-label=${spot}
+        title=${spot}
+        @click=${pick}
+      ></button>`;
+    })}
+  </div>`;
+const spotGrid = (label, current, pick, { field, name = "", helper } = {}) =>
+  box(
+    "grid-picker",
+    box("grid-picker-label", t(label)),
+    spotButtons(`grid-3x3 ${name}`, label, (spot) => {
+      const value = spotName(field, spot);
+      return { look: "grid-cell", isActive: [value, spot].includes(current), field, value, pick: () => pick(value) };
+    }),
+    helper ? box("grid-helper", t(helper)) : "",
+  );
+
+// The ways to line up chips, each with a small drawing.
+const chipDrawing = (...boxes) => boxes.map(([x, y, w, h, r]) => svg`<rect x=${x} y=${y} width=${w} height=${h} rx=${r || 2}></rect>`);
+const LAYOUT_DRAWINGS = {
+  wrap: chipDrawing([2, 4, 10, 6], [15, 4, 10, 6], [28, 4, 10, 6], [2, 14, 10, 6]),
+  grid: chipDrawing([2, 4, 12, 6], [16, 4, 12, 6], [30, 4, 12, 6], [2, 14, 12, 6], [16, 14, 12, 6]),
+  "horizontal-scroll": chipDrawing([2, 10, 10, 6], [15, 10, 10, 6], [28, 10, 10, 6], [41, 10, 3, 6, 1]),
+  "vertical-scroll": chipDrawing([16, 2, 12, 6], [16, 10, 12, 6], [16, 18, 12, 3, 1]),
+};
+const layoutChoice = (current, pick, { field, name } = {}) =>
+  html`<div class="chip-area-layout">
+    <div class="grid-picker-label">${t(LABELS.chip_area_layout)}</div>
+    <div class="layout-picker ${name || ""}" role="radiogroup">
+      ${OPT.chip_area_layout.map(
+        ({ value, label }) => html`<button
+          type="button"
+          role="radio"
+          class=${current === value ? "active" : ""}
+          data-field=${field || nothing}
+          data-value=${value}
+          @click=${() => pick(value)}
+        >
+          <svg viewBox="0 0 44 24" aria-hidden="true">${LAYOUT_DRAWINGS[value]}</svg>
+          <span>${t(label)}</span>
+        </button>`,
+      )}
+    </div>
+  </div>`;
+
+// Only one of the folds next to each other is open.
+const closeOthers = ({ currentTarget: opened }) => {
+  if (!opened.open || !opened.parentElement) return;
+  for (const other of opened.parentElement.children)
+    if (other !== opened && other.matches("details.disclosure[open]")) other.open = false;
+};
+const fold = (label, content, iconName, name = "") =>
+  html`<details class="disclosure ${name}" @toggle=${closeOthers}>
+    <summary>${haIcon("mdi:chevron-right", { className: "chevron" })} ${iconName ? haIcon(iconName) : ""} ${caption("", label)}</summary>
+    ${box("disclosure-body", content)}
+  </details>`;
+
+// The time a forecast chip looks at, for a sentence of its own ("Tomorrow",
+// "+3 days") or short inside a title ("tomorrow", "+3d").
+const forecastWhen = ({ forecast, forecast_offset }, short = false) => {
+  const ahead = parseInt(forecast_offset, 10) || 0;
+  if (forecast === "hourly") {
+    if (ahead) return `+${ahead}h`;
+    return short ? t("now") : t("Now");
+  }
+  if (ahead > 1) return short ? `+${ahead}d` : t("+{n} days", { n: ahead });
+  if (ahead) return short ? t("tomorrow") : t("Tomorrow");
+  return short ? t("today") : t("Today");
+};
+class AtmoWeatherCardEditor extends LitElement {
+  static properties = Object.fromEntries(
+    [
+      ...["_config", "_colorModeState", "_cardHeightError", "_layoutSwitch"],
+      ...["_openPanel", "_openSection", "_expandedChip", "_expandedCard", "_expandedImageRule"],
+    ].map((name) => [name, { state: true }]),
+  );
+  // The open tab and the open part of the Text tab, chip by chip.
+  _chipTabs = [];
+  _chipFolds = [];
+  set hass(hass) {
+    const isFirst = !this._hass;
+    this._hass = hass;
+    if (!hass || this._hassThrottleTimer) return;
+    const follow = () => {
+      this._hassThrottleTimer = null;
+      this.requestUpdate();
+    };
+    // Home Assistant sends every change in the house. The editor only shows a
+    // few current values, so it follows every two seconds.
+    if (isFirst) follow();
+    else this._hassThrottleTimer = setTimeout(follow, 2000);
   }
   get hass() {
     return this._hass;
@@ -960,1964 +1077,34 @@ class AtmosphericWeatherCardEditor extends LitElement {
       this._hassThrottleTimer = null;
     }
   }
-  static get styles() {
-    return css`
-      :host {
-        --awc-e-s1: 4px;
-        --awc-e-s2: 8px;
-        --awc-e-s3: 12px;
-        --awc-e-s4: 16px;
-        --awc-e-r-box: 10px;
-        --awc-e-r-ctrl: 8px;
-        --awc-e-r-inline: 6px;
-        --awc-e-f-meta: 12px;
-        --awc-e-f-label: 13px;
-        --awc-e-f-body: 14px;
-        --awc-e-f-header: 15px;
-        --awc-e-t: 150ms ease;
-        --awc-e-field-fill: color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent);
-        display: block;
-      }
-      /* ── Spacing ── */
-      ha-form {
-        display: block;
-      }
-      ha-expansion-panel {
-        display: block;
-        margin-top: var(--awc-e-s3);
-        --ha-card-border-radius: var(--awc-e-r-box);
-        & ha-form {
-          margin-top: var(--awc-e-s2);
-        }
-      }
-      ha-form + ha-form {
-        margin-top: var(--awc-e-s1);
-      }
-      .chip-accordion-body > * + *,
-      .settings-group > * + *,
-      .disclosure-body > * + * {
-        margin-top: var(--awc-e-s2);
-      }
-      .chip-accordion-body > :first-child,
-      .settings-group > :first-child,
-      .disclosure-body > :first-child {
-        margin-top: 0;
-      }
-      .settings-group > .settings-group-label + *,
-      .settings-group > .section-title + * {
-        margin-top: 0;
-      }
-      /* ── Panel headers ── */
-      .panel-header {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-        font-size: var(--awc-e-f-header);
-        font-weight: 500;
-        color: var(--primary-text-color);
-        & ha-icon {
-          --mdc-icon-size: 20px;
-          color: var(--secondary-text-color);
-        }
-      }
-      /* ── Shared backgrounds ── */
-      .info,
-      .cards-empty,
-      .card-row,
-      details.disclosure {
-        background: var(--secondary-background-color);
-        border-radius: var(--awc-e-r-box);
-      }
-      details.disclosure details.disclosure,
-      details.disclosure .card-row {
-        background:
-          linear-gradient(
-            color-mix(in srgb, var(--primary-text-color, #212121) 5%, transparent),
-            color-mix(in srgb, var(--primary-text-color, #212121) 5%, transparent)
-          ),
-          var(--secondary-background-color);
-      }
-      .composite,
-      .grid-picker {
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 9%, transparent);
-        border-radius: var(--awc-e-r-box);
-      }
-      .composite:last-child,
-      .grid-picker:last-child,
-      .section-box:last-child {
-        margin-bottom: 0;
-      }
-      .disclosure-body > :last-child {
-        margin-bottom: 0;
-      }
-      /* ── Info blocks ── */
-      .info {
-        padding: var(--awc-e-s3) var(--awc-e-s4);
-        margin: 0 0 var(--awc-e-s3) 0;
-        font-size: var(--awc-e-f-label);
-        line-height: 1.5;
-        color: var(--secondary-text-color);
-        & b {
-          color: var(--primary-text-color);
-          font-weight: 500;
-        }
-        & code {
-          background: var(--primary-background-color);
-          padding: 1px 6px;
-          border-radius: 4px;
-          font-size: var(--awc-e-f-meta);
-          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        }
-        &.inline-action {
-          display: flex;
-          align-items: center;
-          gap: var(--awc-e-s3);
-          justify-content: space-between;
-          & > span {
-            flex: 1;
-          }
-        }
-      }
-      .inline-action-btn {
-        flex-shrink: 0;
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        border: 0;
-        background: var(--primary-color);
-        color: var(--text-primary-color, white);
-        border-radius: var(--awc-e-r-ctrl);
-        font-size: var(--awc-e-f-label);
-        font-weight: 500;
-        cursor: pointer;
-        white-space: nowrap;
-        transition: opacity var(--awc-e-t);
-        &:hover {
-          opacity: 0.85;
-        }
-        &.secondary {
-          background: transparent;
-          color: var(--primary-color);
-          box-shadow: inset 0 0 0 1px var(--primary-color);
-        }
-      }
-      .inline-action-btns {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--awc-e-s2);
-        flex-shrink: 0;
-      }
-      .info.layout-ask {
-        flex-wrap: wrap;
-        border-radius: var(--awc-e-r-ctrl);
-        background: color-mix(in srgb, var(--primary-color) 8%, transparent);
-        border: 1px solid color-mix(in srgb, var(--primary-color) 30%, transparent);
-        color: var(--primary-text-color);
-      }
-      /* ── Labels & helpers ── */
-      .grid-picker-label,
-      .composite-label {
-        display: block;
-        font-size: var(--awc-e-f-label);
-        font-weight: 500;
-        margin-bottom: var(--awc-e-s2);
-        color: var(--primary-text-color);
-      }
-      .grid-helper,
-      .composite-helper {
-        margin-top: var(--awc-e-s2);
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        line-height: 1.5;
-      }
-      .scope-note {
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s1);
-        & ha-icon {
-          --mdc-icon-size: 14px;
-        }
-      }
-      /* ── Grid layouts ── */
-      .card-size-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: var(--awc-e-s2);
-      }
-      .grid-picker {
-        margin: var(--awc-e-s3) 0 var(--awc-e-s4) 0;
-        padding: var(--awc-e-s3) var(--awc-e-s4);
-      }
-      .section-box .grid-picker {
-        margin: var(--awc-e-s2) 0 0 0;
-        background: transparent;
-        padding: 0;
-      }
-      .field-group .grid-picker {
-        margin: 0;
-        background: transparent;
-        padding: 0;
-      }
-      .chips-pos-align-row .grid-picker {
-        margin: 0;
-        padding: 0;
-        background: transparent;
-        flex-shrink: 0;
-      }
-      .grid-3x3 {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: var(--awc-e-s1);
-        width: 144px;
-        aspect-ratio: 1;
-      }
-      .grid-cell {
-        border: 0;
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 16%, transparent);
-        border-radius: var(--awc-e-r-inline);
-        cursor: pointer;
-        padding: 0;
-        transition: background var(--awc-e-t);
-        &:hover:not(.disabled):not(.active) {
-          background: color-mix(in srgb, var(--primary-text-color, #212121) 28%, transparent);
-        }
-        &.active {
-          background: var(--primary-color);
-        }
-        &.empty {
-          visibility: hidden;
-          pointer-events: none;
-        }
-        &.disabled {
-          opacity: 0.4;
-          cursor: not-allowed;
-          background: repeating-linear-gradient(
-            45deg,
-            color-mix(in srgb, var(--primary-text-color, #212121) 16%, transparent) 0 6px,
-            var(--divider-color) 6px 7px
-          );
-        }
-      }
-      .grid-extras {
-        display: flex;
-        gap: var(--awc-e-s1);
-        margin-top: var(--awc-e-s2);
-        flex-wrap: wrap;
-      }
-      .grid-extra {
-        flex: 1;
-        min-width: 100px;
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        border: 0;
-        background: var(--secondary-background-color);
-        border-radius: var(--awc-e-r-inline);
-        color: var(--primary-text-color);
-        font-size: var(--awc-e-f-label);
-        cursor: pointer;
-        transition:
-          background var(--awc-e-t),
-          color var(--awc-e-t);
-        &:hover:not(.active) {
-          background: var(--divider-color);
-        }
-        &.active {
-          background: var(--primary-color);
-          color: var(--text-primary-color, white);
-        }
-      }
-      /* ── Composite field groups ── */
-      .composite {
-        margin: var(--awc-e-s3) 0 var(--awc-e-s4) 0;
-        padding: var(--awc-e-s3) var(--awc-e-s4);
-      }
-      .composite-row {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-        flex-wrap: wrap;
-      }
-      .composite-unit {
-        font-size: var(--awc-e-f-label);
-        color: var(--secondary-text-color);
-      }
-      .composite-number,
-      .composite-grid-4 input {
-        flex: 1;
-        min-width: 120px;
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        border: 1px solid transparent;
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 7%, transparent);
-        color: var(--primary-text-color);
-        border-radius: var(--awc-e-r-ctrl);
-        font-size: var(--awc-e-f-body);
-        box-sizing: border-box;
-        transition: border-color var(--awc-e-t);
-        &:focus {
-          outline: none;
-          border-color: var(--primary-color);
-        }
-      }
-      .composite-number:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      .composite-grid-4 {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: var(--awc-e-s2);
-        & label {
-          display: flex;
-          flex-direction: column;
-          gap: var(--awc-e-s1);
-          font-size: var(--awc-e-f-meta);
-          color: var(--secondary-text-color);
-        }
-        & input {
-          flex: none;
-          min-width: 0;
-          width: 100%;
-        }
-      }
-      /* ── Segmented controls ── */
-      .segmented {
-        display: flex;
-        flex-wrap: wrap;
-        width: 100%;
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 7%, transparent);
-        border-radius: var(--awc-e-r-ctrl);
-        padding: 0;
-        gap: 1px;
-        box-sizing: border-box;
-        & button {
-          flex: 1 1 auto;
-          min-width: 52px;
-          padding: var(--awc-e-s2) var(--awc-e-s3);
-          border: 0;
-          background: transparent;
-          color: var(--primary-text-color);
-          font-size: var(--awc-e-f-body);
-          cursor: pointer;
-          transition:
-            background var(--awc-e-t),
-            color var(--awc-e-t);
-          text-align: center;
-          border-radius: var(--awc-e-r-ctrl);
-          &:hover:not(.active) {
-            background: color-mix(in srgb, var(--primary-text-color, #212121) 7%, transparent);
-          }
-          &.active {
-            background: var(--primary-color);
-            color: var(--text-primary-color, white);
-          }
-        }
-        &.segmented-2col {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-        }
-      }
-      .composite-row .segmented {
-        flex: 1;
-        min-width: 0;
-      }
-      .segmented.segmented-compact {
-        & button {
-          min-width: 0;
-          padding: var(--awc-e-s2) var(--awc-e-s1);
-          font-size: var(--awc-e-f-meta);
-        }
-      }
-      /* ── Disclosure / details ── */
-      details.disclosure {
-        margin-top: var(--awc-e-s3);
-        overflow: hidden;
-        & > summary {
-          list-style: none;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          gap: var(--awc-e-s2);
-          padding: var(--awc-e-s3) var(--awc-e-s4);
-          font-size: var(--awc-e-f-label);
-          font-weight: 500;
-          color: var(--primary-text-color);
-          user-select: none;
-          transition: background var(--awc-e-t);
-          &::-webkit-details-marker {
-            display: none;
-          }
-          &:hover {
-            background: var(--divider-color);
-          }
-          & ha-icon {
-            --mdc-icon-size: 18px;
-            color: var(--secondary-text-color);
-          }
-          & .chevron {
-            transition: transform var(--awc-e-t);
-          }
-        }
-        &[open] > summary .chevron {
-          transform: rotate(90deg);
-        }
-        & > .disclosure-body {
-          padding: var(--awc-e-s4) var(--awc-e-s4) var(--awc-e-s3)
-            var(--awc-e-s4);
-        }
-      }
-      /* ── Card rows (cards editor) ── */
-      .cards-empty {
-        padding: var(--awc-e-s4);
-        text-align: center;
-        font-size: var(--awc-e-f-label);
-        color: var(--secondary-text-color);
-        margin-bottom: var(--awc-e-s3);
-      }
-      .card-row {
-        margin-bottom: var(--awc-e-s2);
-        overflow: hidden;
-        & .card-row-head {
-          display: flex;
-          align-items: center;
-          gap: var(--awc-e-s2);
-          padding: var(--awc-e-s3) var(--awc-e-s4);
-          cursor: pointer;
-          user-select: none;
-          transition: background var(--awc-e-t);
-          &:hover {
-            background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, transparent);
-          }
-          & > .chevron {
-            --mdc-icon-size: 20px;
-            color: var(--secondary-text-color);
-            transition: transform var(--awc-e-t);
-          }
-        }
-        &.expanded .card-row-head > .chevron {
-          transform: rotate(90deg);
-        }
-        & .card-row-title {
-          flex: 1;
-          font-size: var(--awc-e-f-body);
-          font-weight: 500;
-          color: var(--primary-text-color);
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        & .card-row-actions {
-          display: flex;
-          gap: 2px;
-          & button {
-            width: 32px;
-            height: 32px;
-            border: 0;
-            background: transparent;
-            color: var(--secondary-text-color);
-            border-radius: var(--awc-e-r-inline);
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition:
-              background var(--awc-e-t),
-              color var(--awc-e-t);
-            &:hover:not(:disabled) {
-              background: color-mix(in srgb, var(--primary-text-color, #212121) 7%, transparent);
-              color: var(--primary-text-color);
-            }
-            &:disabled {
-              opacity: 0.3;
-              cursor: not-allowed;
-            }
-          }
-          & ha-icon {
-            --mdc-icon-size: 18px;
-          }
-        }
-        & .card-row-body {
-          padding: var(--awc-e-s3) var(--awc-e-s4) var(--awc-e-s4);
-          background: color-mix(in srgb, var(--primary-text-color, #212121) 3%, transparent);
-        }
-      }
-      /* ── Add buttons ── */
-      .add-card-btn,
-      .add-chip-btn {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: var(--awc-e-s2);
-        width: 100%;
-        padding: var(--awc-e-s3);
-        border: 1.5px solid rgba(var(--rgb-primary-color, 0, 120, 212), 0.4);
-        background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.06);
-        color: var(--primary-color);
-        border-radius: var(--awc-e-r-box);
-        font-size: var(--awc-e-f-body);
-        font-weight: 500;
-        cursor: pointer;
-        transition:
-          background var(--awc-e-t),
-          border-color var(--awc-e-t);
-        &:hover {
-          background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.12);
-          border-color: var(--primary-color);
-        }
-        & ha-icon {
-          --mdc-icon-size: 20px;
-        }
-      }
-      .sensor-list {
-        margin-top: 0;
-        &:empty {
-          display: none;
-        }
-      }
-      /* ── Compact fields ── */
-      .compact-fields {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--awc-e-s2);
-        margin: var(--awc-e-s3) 0;
-      }
-      .compact-field {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        & .compact-field-label {
-          font-size: var(--awc-e-f-meta);
-          color: var(--secondary-text-color);
-          padding-left: 2px;
-        }
-        & input {
-          width: 100%;
-          min-width: 0;
-          box-sizing: border-box;
-        }
-        & input {
-          padding: var(--awc-e-s2) var(--awc-e-s3);
-          border: 1px solid transparent;
-          background: color-mix(in srgb, var(--primary-text-color, #212121) 7%, transparent);
-          color: var(--primary-text-color);
-          border-radius: var(--awc-e-r-ctrl);
-          font-size: var(--awc-e-f-body);
-          transition: border-color var(--awc-e-t);
-          &:focus {
-            outline: none;
-            border-color: var(--primary-color);
-          }
-        }
-      }
-      .compact-field.invalid input {
-        border-color: var(--error-color);
-      }
-      .compact-field-hint {
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        padding-left: 2px;
-        line-height: 1.3;
-      }
-      .compact-field-hint.error {
-        color: var(--error-color);
-      }
-      /* ── Toggle groups ── */
-      .toggle-group {
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent);
-        border-radius: var(--awc-e-r-box);
-        overflow: hidden;
-        margin: var(--awc-e-s2) 0;
-      }
-      .toggle-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--awc-e-s3);
-        padding: 10px var(--awc-e-s2) 10px var(--awc-e-s3);
-        cursor: pointer;
-        box-sizing: border-box;
-        & + .toggle-row {
-          border-top: 1px solid
-            color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent);
-        }
-        & > span {
-          font-size: var(--awc-e-f-body);
-          color: var(--primary-text-color);
-        }
-        & ha-switch {
-          flex-shrink: 0;
-          margin: 0;
-          padding: 0;
-          --ha-switch-background-color: color-mix(in srgb, var(--primary-text-color, #212121) 12%, transparent);
-          --ha-switch-thumb-background-color: color-mix(in srgb, var(--primary-text-color, #212121) 60%, transparent);
-          /* A visible edge when off, also on themes with dark panels. */
-          --ha-switch-border-color: color-mix(
-            in srgb,
-            var(--primary-text-color, #212121) 45%,
-            transparent
-          );
-          --ha-switch-thumb-border-color: transparent;
-          --ha-switch-checked-border-color: transparent;
-          --ha-switch-checked-thumb-border-color: transparent;
-          --ha-switch-checked-background-color: var(--primary-color);
-          --ha-switch-checked-thumb-background-color: var(
-            --text-primary-color,
-            #fff
-          );
-          --switch-unchecked-track-color: color-mix(in srgb, var(--primary-text-color, #212121) 12%, transparent);
-          --switch-unchecked-button-color: color-mix(in srgb, var(--primary-text-color, #212121) 60%, transparent);
-          --switch-checked-track-color: var(--primary-color);
-          --switch-checked-button-color: var(--text-primary-color, #fff);
-        }
-      }
-      /* ── Section boxes ── */
-      .section-box {
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 9%, transparent);
-        border-radius: var(--awc-e-r-box);
-        overflow: hidden;
-        margin: var(--awc-e-s3) 0 var(--awc-e-s4) 0;
-        padding: var(--awc-e-s3) var(--awc-e-s4);
-      }
-      .section-box.no-pad {
-        padding: var(--awc-e-s4);
-      }
-      .section-box.no-pad > .sensor-list {
-        margin-top: 0;
-      }
-      .section-box .compact-fields {
-        margin: 0;
-      }
-      .fc-box {
-        margin: var(--awc-e-s3) 0;
-        padding: var(--awc-e-s3) var(--awc-e-s4);
-        background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.08);
-        border: 1px solid rgba(var(--rgb-primary-color, 0, 120, 212), 0.18);
-        border-radius: var(--awc-e-r-box);
-      }
-      .fc-box ha-form {
-        margin-top: var(--awc-e-s2);
-      }
-      /* ── Icon combo & weather icon ── */
-      .icon-combo {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s1);
-        & ha-icon-picker {
-          flex: 1;
-          min-width: 0;
-        }
-        & .icon-weather-btn {
-          flex-shrink: 0;
-          padding: var(--awc-e-s2) var(--awc-e-s3);
-          border: 0;
-          border-radius: var(--awc-e-r-ctrl);
-          font-size: var(--awc-e-f-meta);
-          cursor: pointer;
-          transition:
-            background var(--awc-e-t),
-            color var(--awc-e-t);
-          &.active {
-            background: var(--primary-color);
-            color: var(--text-primary-color, white);
-          }
-          &:not(.active) {
-            background: color-mix(in srgb, var(--primary-text-color, #212121) 9%, transparent);
-            color: var(--primary-text-color);
-          }
-          &:hover:not(.active) {
-            background: color-mix(in srgb, var(--primary-text-color, #212121) 16%, transparent);
-          }
-        }
-      }
-      .weather-icon-active {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.07);
-        border: 1px solid rgba(var(--rgb-primary-color, 0, 120, 212), 0.18);
-        border-radius: var(--awc-e-r-ctrl);
-      }
-      .weather-icon-active-text {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
-        & span:first-child {
-          font-size: var(--awc-e-f-label);
-          font-weight: 500;
-          color: var(--primary-text-color);
-        }
-      }
-      .weather-icon-active-sub {
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-      }
-      .weather-icon-active .icon-weather-btn {
-        flex-shrink: 0;
-        padding: var(--awc-e-s1) var(--awc-e-s2);
-        border: 0;
-        border-radius: var(--awc-e-r-ctrl);
-        font-size: var(--awc-e-f-meta);
-        cursor: pointer;
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 9%, transparent);
-        color: var(--primary-text-color);
-        transition: background var(--awc-e-t);
-        &:hover {
-          background: color-mix(in srgb, var(--primary-text-color, #212121) 16%, transparent);
-        }
-      }
-      /* ── Chip type picker ── */
-      .chip-type-picker {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--awc-e-s2);
-        margin: 0 0 var(--awc-e-s3) 0;
-      }
-      .chip-type-btn {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        border: 1.5px solid color-mix(in srgb, var(--primary-text-color, #212121) 12%, transparent);
-        border-radius: var(--awc-e-r-box);
-        background: transparent;
-        color: var(--primary-text-color);
-        text-align: left;
-        cursor: pointer;
-        transition:
-          border-color var(--awc-e-t),
-          background var(--awc-e-t);
-        &:hover {
-          border-color: var(--primary-color);
-          background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.05);
-        }
-        &.active {
-          border-color: var(--primary-color);
-          background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.08);
-        }
-        & .chip-type-icon {
-          --mdc-icon-size: 18px;
-          color: var(--secondary-text-color);
-          flex-shrink: 0;
-        }
-        & .chip-type-icon.active-icon {
-          color: var(--primary-color);
-        }
-        & .chip-type-text {
-          display: flex;
-          flex-direction: column;
-          gap: 1px;
-        }
-        & .chip-type-name {
-          font-size: var(--awc-e-f-label);
-          font-weight: 500;
-          line-height: 1.2;
-        }
-        & .chip-type-desc {
-          font-size: var(--awc-e-f-meta);
-          color: var(--secondary-text-color);
-          line-height: 1.2;
-        }
-      }
-      /* ── Chip header badges ── */
-      .chip-badge-row {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 18px;
-        height: 18px;
-        border-radius: 4px;
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 10%, transparent);
-        color: var(--secondary-text-color);
-        flex-shrink: 0;
-        & ha-icon {
-          --mdc-icon-size: 13px;
-        }
-      }
-      .chip-badge-area {
-        font-size: 11px;
-        font-weight: 700;
-        &.a1 {
-          background: color-mix(in srgb, var(--primary-color, #03a9f4) 18%, transparent);
-          color: var(--primary-color, #03a9f4);
-        }
-        &.a2 {
-          background: color-mix(in srgb, var(--warning-color, #ff9800) 22%, transparent);
-          color: var(--warning-color, #ff9800);
-        }
-      }
-      .chip-badge-free {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 18px;
-        height: 18px;
-        border-radius: 4px;
-        background: var(--primary-color, rgba(76, 140, 110, 0.85));
-        color: #fff;
-        flex-shrink: 0;
-        & ha-icon {
-          --mdc-icon-size: 13px;
-        }
-      }
-      /* ── Position grid + align ── */
-      .chips-pos-align-row {
-        display: flex;
-        gap: var(--awc-e-s3);
-        align-items: flex-start;
-      }
-      /* ── CSS value fields ── */
-      .css-field-row {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
-        gap: var(--awc-e-s2);
-        margin-top: var(--awc-e-s2);
-      }
-      .css-field-row.cols-2 {
-        grid-template-columns: 1fr 1fr;
-      }
-      .css-field {
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        & .css-field-label {
-          font-size: var(--awc-e-f-meta);
-          color: var(--secondary-text-color);
-          font-weight: 500;
-          padding-left: 2px;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        & input {
-          width: 100%;
-          box-sizing: border-box;
-          height: 36px;
-          padding: 0 10px;
-          border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent);
-          background: var(--awc-e-field-fill);
-          color: var(--primary-text-color);
-          border-radius: var(--awc-e-r-ctrl);
-          font-size: var(--awc-e-f-body);
-          font-family: inherit;
-          transition: border-color var(--awc-e-t);
-          &:focus {
-            outline: none;
-            border-color: var(--primary-color);
-          }
-          &::placeholder {
-            color: var(--secondary-text-color);
-            opacity: 0.7;
-          }
-        }
-      }
-      /* ── Section headings ── */
-      .settings-group {
-        margin-top: 16px;
-      }
-      .settings-group:first-child {
-        margin-top: 0;
-      }
-      .settings-group-label {
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--secondary-text-color);
-        margin-bottom: var(--awc-e-s2);
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s1);
-      }
-      .section-title {
-        font-size: var(--awc-e-f-label);
-        font-weight: 600;
-        color: var(--primary-text-color);
-        margin-bottom: var(--awc-e-s2);
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s1);
-      }
-      .field-group {
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, transparent);
-        border-radius: var(--awc-e-r-box);
-        padding: var(--awc-e-s3);
-        margin-top: var(--awc-e-s2);
-      }
-      .field-group > .toggle-group:first-child {
-        margin-top: 0;
-      }
-      .field-group > .toggle-group:last-child {
-        margin-bottom: 0;
-      }
-      .field-group-label {
-        font-size: var(--awc-e-f-meta);
-        font-weight: 500;
-        color: var(--secondary-text-color);
-        margin-bottom: var(--awc-e-s2);
-      }
-      /* ── Chip accordions ── */
-      .chip-accordion {
-        border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 9%, transparent);
-        border-radius: var(--awc-e-r-box);
-        overflow: hidden;
-        margin-top: var(--awc-e-s2);
-        background: var(--secondary-background-color);
-      }
-      .chip-accordion + .chip-accordion {
-        margin-top: var(--awc-e-s1);
-      }
-      .chip-accordion-head {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        cursor: pointer;
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 3%, transparent);
-        user-select: none;
-        -webkit-user-select: none;
-        & .chip-accordion-title {
-          flex: 1;
-          font-size: var(--awc-e-f-label);
-          font-weight: 500;
-          color: var(--primary-text-color);
-        }
-        & .chip-accordion-icon {
-          --mdc-icon-size: 15px;
-          color: var(--secondary-text-color);
-          flex-shrink: 0;
-        }
-        & ha-icon.chevron {
-          --mdc-icon-size: 16px;
-          color: var(--secondary-text-color);
-          transition: transform var(--awc-e-t);
-          flex-shrink: 0;
-        }
-        &.open ha-icon.chevron {
-          transform: rotate(90deg);
-        }
-        &:hover {
-          background: color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent);
-        }
-      }
-      .chip-accordion-body {
-        padding: var(--awc-e-s3);
-        border-top: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 9%, transparent);
-      }
-      .chip-accordion-body > .settings-group:first-child {
-        margin-top: 0;
-      }
-      .chip-accordion-body .settings-group + .settings-group {
-        margin-top: var(--awc-e-s3);
-      }
-      /* ── Chip nudge strips ── */
-      .chip-nudge {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--awc-e-s2);
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        margin: var(--awc-e-s1) 0;
-        border-radius: var(--awc-e-r-ctrl);
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        line-height: 1.5;
-        & code {
-          background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, transparent);
-          padding: 0 4px;
-          border-radius: 3px;
-        }
-      }
-      .chip-nudge.warning {
-        background: rgba(var(--rgb-warning-color, 255, 152, 0), 0.1);
-        border: 1px solid rgba(var(--rgb-warning-color, 255, 152, 0), 0.25);
-      }
-      .chip-nudge.info {
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 4%, transparent);
-        border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 9%, transparent);
-      }
-      /* ── Values a layout brings ── */
-      .from-layout,
-      .from-layout-area {
-        opacity: 0.55;
-        transition: opacity 0.15s;
-      }
-      .from-layout:hover,
-      .from-layout-area:hover,
-      .from-layout:focus-within {
-        opacity: 0.9;
-      }
-      /* ── Chip visibility ── */
-      .vis-status {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-        margin: var(--awc-e-s2) 0;
-        font-size: var(--awc-e-f-label);
-        font-weight: 500;
-        --mdc-icon-size: 18px;
-        &.on {
-          color: var(--success-color, #43a047);
-        }
-        &.off {
-          color: var(--secondary-text-color);
-        }
-      }
-      .vis-cond {
-        margin: var(--awc-e-s2) 0;
-        padding: var(--awc-e-s2) var(--awc-e-s3) var(--awc-e-s3);
-        border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 10%, transparent);
-        border-radius: var(--awc-e-r-ctrl);
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 3%, transparent);
-      }
-      .vis-cond-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        font-size: var(--awc-e-f-meta);
-        font-weight: 600;
-        color: var(--secondary-text-color);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        margin-bottom: var(--awc-e-s1);
-        & .clear-btn {
-          display: inline-flex;
-          border: 0;
-          background: none;
-          padding: 4px;
-          border-radius: 50%;
-          cursor: pointer;
-          color: var(--secondary-text-color);
-          --mdc-icon-size: 18px;
-          &:hover {
-            color: var(--error-color);
-          }
-        }
-      }
-      /* ── Chip color picker ── */
-      .chip-color-box {
-        margin-top: var(--awc-e-s2);
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 10%, transparent);
-        border-radius: var(--awc-e-r-ctrl);
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 3%, transparent);
-      }
-      .chip-color-row {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-      }
-      .chip-color-label {
-        flex: 1;
-        font-size: var(--awc-e-f-label);
-        color: var(--primary-text-color);
-      }
-      .chip-color-swatch {
-        width: 36px;
-        height: 28px;
-        border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent);
-        border-radius: var(--awc-e-r-inline);
-        padding: 1px 2px;
-        background: none;
-        cursor: pointer;
-        flex-shrink: 0;
-      }
-      .chip-color-clear {
-        width: 24px;
-        height: 24px;
-        border: 0;
-        border-radius: 50%;
-        padding: 0;
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, transparent);
-        color: var(--secondary-text-color);
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        transition: background var(--awc-e-t);
-        &:hover {
-          background: rgba(var(--rgb-error-color, 211, 47, 47), 0.15);
-          color: var(--error-color);
-        }
-      }
-      .chip-color-opacity-row {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-        margin-top: var(--awc-e-s2);
-      }
-      .chip-color-opacity-label {
-        font-size: 11px;
-        color: var(--secondary-text-color);
-        white-space: nowrap;
-      }
-      .chip-color-opacity {
-        flex: 1;
-        height: 4px;
-        accent-color: var(--primary-color);
-        cursor: pointer;
-      }
-      .chip-color-opacity-val {
-        font-size: 11px;
-        color: var(--secondary-text-color);
-        width: 32px;
-        text-align: right;
-        flex-shrink: 0;
-      }
-      /* ── Sliders ── */
-      .awc-slider {
-        display: flex;
-        flex-direction: column;
-        gap: var(--awc-e-s1);
-        padding: var(--awc-e-s3);
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, transparent);
-        border-radius: var(--awc-e-r-box);
-      }
-      .awc-slider-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--awc-e-s2);
-        margin-bottom: var(--awc-e-s1);
-      }
-      .awc-slider-label {
-        font-size: var(--awc-e-f-label);
-        color: var(--primary-text-color);
-        font-weight: 400;
-        flex: 1;
-      }
-      .awc-slider-num {
-        width: 48px;
-        flex-shrink: 0;
-        text-align: right;
-        border: none;
-        background: none;
-        color: var(--primary-color);
-        font-size: var(--awc-e-f-label);
-        font-weight: 600;
-        font-family: inherit;
-        padding: 0;
-        outline: none;
-        -moz-appearance: textfield;
-        &::-webkit-inner-spin-button,
-        &::-webkit-outer-spin-button {
-          -webkit-appearance: none;
-        }
-      }
-      .awc-slider-range {
-        width: 100%;
-        height: 4px;
-        accent-color: var(--primary-color);
-        cursor: pointer;
-        appearance: none;
-        -webkit-appearance: none;
-        display: block;
-        background: linear-gradient(
-          to right,
-          var(--primary-color) 0%,
-          var(--primary-color) var(--awc-slider-pct, 50%),
-          color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent)
-            var(--awc-slider-pct, 50%)
-        );
-        border-radius: 2px;
-        border: none;
-        outline: none;
-        &::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          width: 16px;
-          height: 16px;
-          border-radius: 50%;
-          background: var(--primary-color);
-          cursor: pointer;
-          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-        }
-        &::-moz-range-thumb {
-          width: 16px;
-          height: 16px;
-          border-radius: 50%;
-          background: var(--primary-color);
-          cursor: pointer;
-          border: none;
-          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-        }
-      }
-      .awc-slider-helper {
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        margin-top: var(--awc-e-s1);
-        line-height: 1.4;
-      }
-      /* ── Free chip positioning ── */
-      .free-pos-layout {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        gap: var(--awc-e-s3);
-        align-items: start;
-      }
-      .offset-fields {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--awc-e-s2);
-      }
-      .offset-field {
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        & .offset-field-label {
-          font-size: 11px;
-          color: var(--secondary-text-color);
-          font-weight: 500;
-          padding-left: 2px;
-        }
-        & input {
-          width: 100%;
-          box-sizing: border-box;
-          height: 36px;
-          padding: 0 10px;
-          border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent);
-          background: var(--awc-e-field-fill);
-          color: var(--primary-text-color);
-          border-radius: var(--awc-e-r-ctrl);
-          font-size: var(--awc-e-f-body);
-          font-family: inherit;
-          &:focus {
-            outline: none;
-            border-color: var(--primary-color);
-          }
-          &::placeholder {
-            color: var(--secondary-text-color);
-            opacity: 0.7;
-          }
-        }
-      }
-      .free-mode-box {
-        background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.05);
-        border: 1px solid rgba(var(--rgb-primary-color, 0, 120, 212), 0.14);
-        border-radius: var(--awc-e-r-box);
-        overflow: hidden;
-      }
-      .free-mode-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-      }
-      .free-mode-label {
-        font-size: var(--awc-e-f-label);
-        font-weight: 500;
-        color: var(--primary-text-color);
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s1);
-      }
-      .free-pos-subpanel {
-        padding: 0 var(--awc-e-s3) var(--awc-e-s3);
-      }
-      .free-pos-subpanel::before {
-        content: "";
-        display: block;
-        height: 10px;
-      }
-      .anchor-grid {
-        display: grid;
-        grid-template-columns: repeat(3, 30px);
-        grid-template-rows: repeat(3, 30px);
-        gap: 4px;
-      }
-      .anchor-cell {
-        width: 30px;
-        height: 30px;
-        border: 1.5px solid color-mix(in srgb, var(--primary-text-color, #212121) 15%, transparent);
-        border-radius: var(--awc-e-r-ctrl);
-        background: transparent;
-        cursor: pointer;
-        transition:
-          border-color var(--awc-e-t),
-          background var(--awc-e-t);
-        &:hover:not(.active) {
-          border-color: var(--primary-color);
-          background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.07);
-        }
-        &.active {
-          border-color: var(--primary-color);
-          background: var(--primary-color);
-        }
-      }
-      .clearable-field {
-        position: relative;
-        & ha-form {
-          padding-right: 0;
-        }
-        & .clear-btn {
-          position: absolute;
-          top: 8px;
-          right: 4px;
-          width: 24px;
-          height: 24px;
-          padding: 0;
-          margin: 0;
-          border: none;
-          background: transparent;
-          color: var(--secondary-text-color);
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 50%;
-          opacity: 0.6;
-          transition:
-            opacity var(--awc-e-t),
-            color var(--awc-e-t);
-          z-index: 1;
-          &:hover {
-            opacity: 1;
-            color: var(--error-color);
-          }
-          & ha-icon {
-            --mdc-icon-size: 16px;
-          }
-        }
-      }
-      /* ── Forecast special box ── */
-      .chip-forecast-box {
-        border: 1px solid rgba(var(--rgb-primary-color, 0, 120, 212), 0.18);
-        border-radius: var(--awc-e-r-box);
-        overflow: hidden;
-        margin-top: var(--awc-e-s3);
-      }
-      .chip-forecast-header {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s1);
-        padding: var(--awc-e-s1) var(--awc-e-s3) 0;
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--primary-color);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .chip-forecast-header ha-icon {
-        --mdc-icon-size: 13px;
-      }
-      .chip-forecast-body {
-        padding: var(--awc-e-s2) var(--awc-e-s3) var(--awc-e-s3);
-      }
-      .chip-forecast-body > * + * {
-        margin-top: var(--awc-e-s2);
-      }
-      /* ── Ring threshold rows ── */
-      .ring-threshold-row {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-        padding: var(--awc-e-s2) 0;
-        & + .ring-threshold-row {
-          border-top: 1px solid
-            color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent);
-          padding-top: var(--awc-e-s2);
-        }
-      }
-      .ring-threshold-row .chip-color-swatch {
-        width: 28px;
-        height: 22px;
-        flex-shrink: 0;
-      }
-      .ring-threshold-row input[type="text"] {
-        flex: 1;
-        min-width: 0;
-        height: 30px;
-        padding: 0 8px;
-        border: 1px solid transparent;
-        background: color-mix(in srgb, var(--primary-text-color, #212121) 7%, transparent);
-        color: var(--primary-text-color);
-        border-radius: var(--awc-e-r-ctrl);
-        font-size: var(--awc-e-f-body);
-        font-family: inherit;
-        &:focus {
-          outline: none;
-          border-color: var(--primary-color);
-        }
-      }
-      .ring-threshold-row .threshold-label {
-        font-size: 11px;
-        color: var(--secondary-text-color);
-        white-space: nowrap;
-      }
-      .ring-threshold-del {
-        width: 22px;
-        height: 22px;
-        border: 0;
-        border-radius: 50%;
-        padding: 0;
-        background: transparent;
-        color: var(--secondary-text-color);
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        transition:
-          background var(--awc-e-t),
-          color var(--awc-e-t);
-        &:hover {
-          background: rgba(var(--rgb-error-color, 211, 47, 47), 0.12);
-          color: var(--error-color);
-        }
-      }
-      .ring-threshold-add {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: var(--awc-e-s2);
-        width: 100%;
-        padding: var(--awc-e-s2);
-        margin-top: var(--awc-e-s2);
-        border: 1.5px solid rgba(var(--rgb-primary-color, 0, 120, 212), 0.4);
-        border-radius: var(--awc-e-r-ctrl);
-        background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.06);
-        color: var(--primary-color);
-        font-size: var(--awc-e-f-label);
-        font-weight: 500;
-        cursor: pointer;
-        transition:
-          background var(--awc-e-t),
-          border-color var(--awc-e-t);
-        &:hover {
-          background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.12);
-          border-color: var(--primary-color);
-        }
-        & ha-icon {
-          --mdc-icon-size: 16px;
-        }
-      }
-      /* ── Panel titles with a subtitle ── */
-      .panel-title {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-        line-height: 1.25;
-      }
-      .panel-sub {
-        font-size: var(--awc-e-f-meta);
-        font-weight: 400;
-        color: var(--secondary-text-color);
-      }
-      /* ── Sections inside a panel ── */
-      details.section {
-        border-radius: var(--awc-e-r-box);
-        & + details.section {
-          margin-top: 2px;
-        }
-        & > summary {
-          display: flex;
-          align-items: center;
-          gap: var(--awc-e-s3);
-          padding: var(--awc-e-s2);
-          border-radius: var(--awc-e-r-box);
-          cursor: pointer;
-          list-style: none;
-          user-select: none;
-          &::-webkit-details-marker {
-            display: none;
-          }
-          &:hover {
-            background: var(--awc-e-field-fill);
-          }
-        }
-        & > summary .chevron {
-          margin-left: auto;
-          flex-shrink: 0;
-          --mdc-icon-size: 20px;
-          color: var(--secondary-text-color);
-          transition: transform var(--awc-e-t);
-        }
-        &[open] {
-          background: var(--awc-e-field-fill);
-          & > summary .chevron {
-            transform: rotate(180deg);
-          }
-        }
-      }
-      .section-icon,
-      .layout-art {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        border-radius: var(--awc-e-r-ctrl);
-        background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.12);
-        color: var(--primary-color);
-      }
-      .section-icon {
-        width: 36px;
-        height: 36px;
-        & ha-icon {
-          --mdc-icon-size: 20px;
-        }
-      }
-      .section-text,
-      .layout-text {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-        line-height: 1.3;
-        text-align: start;
-      }
-      .section-name,
-      .layout-name {
-        font-size: var(--awc-e-f-body);
-        font-weight: 500;
-        color: var(--primary-text-color);
-      }
-      .section-sub,
-      .layout-desc {
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-      }
-      .section-body {
-        padding: var(--awc-e-s1) var(--awc-e-s3) var(--awc-e-s3);
-        & > * + * {
-          margin-top: var(--awc-e-s2);
-        }
-        & > .help-row:first-child {
-          margin-top: 0;
-        }
-        & .editor-group:first-child {
-          margin-top: 0;
-          padding-top: 0;
-          border-top: 0;
-        }
-      }
-      /* ── Layout tiles ── */
-      .layout-tiles {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        margin-top: var(--awc-e-s2);
-      }
-      .layout-tile {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s3);
-        width: 100%;
-        padding: var(--awc-e-s2);
-        border: 1px solid transparent;
-        border-radius: var(--awc-e-r-box);
-        background: none;
-        color: inherit;
-        font: inherit;
-        cursor: pointer;
-        &:hover {
-          background: var(--awc-e-field-fill);
-        }
-        &.active {
-          border-color: var(--primary-color);
-          background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.08);
-        }
-      }
-      .layout-art {
-        width: 56px;
-        height: 42px;
-        & svg {
-          width: 44px;
-          height: 33px;
-          fill: currentColor;
-        }
-        & .lt-card {
-          fill: currentColor;
-          fill-opacity: 0.14;
-          stroke: currentColor;
-          stroke-opacity: 0.5;
-          stroke-width: 1;
-        }
-        & .lt-dashed {
-          fill-opacity: 0;
-          stroke-dasharray: 3 2;
-        }
-        & .lt-sun {
-          fill: #f5b000;
-        }
-      }
-      .layout-tiles + .tip-box {
-        margin-bottom: var(--awc-e-s2);
-      }
-      .layout-check {
-        margin-left: auto;
-        flex-shrink: 0;
-        --mdc-icon-size: 20px;
-        color: var(--primary-color);
-      }
-      /* ── Help ── */
-      .help-row {
-        display: flex;
-        justify-content: flex-end;
-        margin: 0 0 var(--awc-e-s2);
-      }
-      .help-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        border: 0;
-        background: none;
-        color: var(--primary-color);
-        font-size: var(--awc-e-f-meta);
-        cursor: pointer;
-        padding: 2px 4px;
-        border-radius: var(--awc-e-r-inline);
-        & ha-icon {
-          --mdc-icon-size: 16px;
-        }
-        &.active,
-        &:hover {
-          background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.1);
-        }
-      }
-      .help-box {
-        margin: 0 0 var(--awc-e-s3);
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        border-left: 3px solid var(--primary-color);
-        border-radius: var(--awc-e-r-inline);
-        background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.08);
-        font-size: var(--awc-e-f-label);
-        line-height: 1.5;
-        color: var(--primary-text-color);
-        & a {
-          color: var(--primary-color);
-        }
-      }
-      /* ── Groups inside a panel ── */
-      .editor-group {
-        margin-top: var(--awc-e-s4);
-        padding-top: var(--awc-e-s3);
-        border-top: 1px solid var(--divider-color);
-      }
-      .editor-group-title {
-        font-size: var(--awc-e-f-meta);
-        font-weight: 600;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--secondary-text-color);
-        margin-bottom: var(--awc-e-s2);
-      }
-      .toggle-text {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-      .toggle-helper {
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        line-height: 1.35;
-        margin-top: 2px;
-      }
-      .indent {
-        margin: 0 0 var(--awc-e-s2) var(--awc-e-s3);
-        padding-left: var(--awc-e-s3);
-        border-left: 2px solid var(--divider-color);
-      }
-      .sub-box {
-        background: var(--secondary-background-color);
-        border-radius: var(--awc-e-r-box);
-        padding: 0 var(--awc-e-s3) var(--awc-e-s2);
-        margin-bottom: var(--awc-e-s2);
-      }
-      .sub-box-head {
-        padding-left: 0;
-        padding-right: 0;
-        & > span {
-          display: inline-flex;
-          align-items: center;
-          gap: var(--awc-e-s2);
-          font-weight: 500;
-        }
-        & ha-icon {
-          --mdc-icon-size: 18px;
-          color: var(--secondary-text-color);
-        }
-      }
-      /* ── Image ── */
-      .image-thumbs {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--awc-e-s2);
-      }
-      .image-thumb {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-      .image-thumb-pic {
-        height: 72px;
-        border-radius: var(--awc-e-r-ctrl);
-        border: 1px dashed var(--divider-color);
-        display: grid;
-        place-items: center;
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        background: center / contain no-repeat
-          color-mix(in srgb, var(--primary-text-color, #212121) 4%, transparent);
-        margin-bottom: var(--awc-e-s1);
-        &.has {
-          border-style: solid;
-        }
-      }
-      .image-thumb-label {
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        margin-top: 2px;
-      }
-      .image-place {
-        display: flex;
-        gap: var(--awc-e-s3);
-        align-items: stretch;
-        flex-wrap: wrap;
-        & .grid-picker {
-          margin: 0;
-        }
-      }
-      .image-preview {
-        position: relative;
-        flex: 1;
-        min-width: 160px;
-        min-height: 96px;
-        border-radius: var(--awc-e-r-box);
-        overflow: hidden;
-        background: linear-gradient(#5b9fd6, #a9d2ef);
-      }
-      .image-preview-img {
-        position: absolute;
-        aspect-ratio: 1;
-        background: center / contain no-repeat;
-        &.v-top {
-          top: 6%;
-        }
-        &.v-middle {
-          top: 50%;
-          transform: translateY(-50%);
-        }
-        &.v-bottom {
-          bottom: 0;
-        }
-        &.h-left {
-          left: 4%;
-        }
-        &.h-center {
-          left: 50%;
-          translate: -50% 0;
-        }
-        &.h-right {
-          right: 4%;
-        }
-      }
-      .rule-thumb {
-        flex: none;
-        width: 36px;
-        height: 28px;
-        border-radius: 6px;
-        border: 1px dashed var(--divider-color);
-        background: center / contain no-repeat
-          color-mix(in srgb, var(--primary-text-color, #212121) 4%, transparent);
-        &.has {
-          border-style: solid;
-        }
-      }
-      .rule-images {
-        margin-top: var(--awc-e-s3);
-      }
-      .status-sentence {
-        font-size: var(--awc-e-f-body);
-        line-height: 1.5;
-        margin-bottom: var(--awc-e-s2);
-      }
-      /* ── Chips ── */
-      .chip-area-top {
-        display: flex;
-        gap: var(--awc-e-s3);
-        flex-wrap: wrap;
-        align-items: flex-start;
-        & .grid-picker {
-          margin: 0;
-        }
-      }
-      .chip-area-layout {
-        flex: 1;
-        min-width: 180px;
-      }
-      .layout-picker {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: var(--awc-e-s1);
-        & button {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 4px;
-          padding: var(--awc-e-s2) 2px;
-          border: 1px solid var(--divider-color);
-          border-radius: var(--awc-e-r-ctrl);
-          background: none;
-          color: var(--primary-text-color);
-          font-size: var(--awc-e-f-meta);
-          cursor: pointer;
-          &.active {
-            border-color: var(--primary-color);
-            background: rgba(var(--rgb-primary-color, 0, 120, 212), 0.1);
-          }
-        }
-        & svg {
-          width: 44px;
-          height: 24px;
-          fill: currentColor;
-          opacity: 0.7;
-        }
-      }
-      .quick-add {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--awc-e-s1);
-        align-items: center;
-        margin-top: var(--awc-e-s2);
-      }
-      .quick-add-label {
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        margin-right: 2px;
-      }
-      .quick-add-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 2px;
-        border: 1px solid var(--divider-color);
-        border-radius: 999px;
-        background: var(--secondary-background-color);
-        color: var(--primary-text-color);
-        font-size: var(--awc-e-f-meta);
-        padding: 4px 10px 4px 6px;
-        cursor: pointer;
-        & ha-icon {
-          --mdc-icon-size: 14px;
-          color: var(--primary-color);
-        }
-        &:hover {
-          border-color: var(--primary-color);
-        }
-      }
-      .chip-tabs {
-        /* All tabs stay in sight: on a narrow editor they wrap to a second
-           line instead of scrolling behind the edge. */
-        display: flex;
-        flex-wrap: wrap;
-        gap: 2px;
-        border-bottom: 1px solid var(--divider-color);
-        margin-bottom: var(--awc-e-s3);
-      }
-      .chip-tab {
-        flex-shrink: 0;
-        border: 0;
-        border-bottom: 2px solid transparent;
-        background: none;
-        color: var(--secondary-text-color);
-        font-size: var(--awc-e-f-label);
-        padding: var(--awc-e-s2) var(--awc-e-s3);
-        cursor: pointer;
-        &.active {
-          color: var(--primary-color);
-          border-bottom-color: var(--primary-color);
-        }
-      }
-      .card-row-text {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-        flex: 1;
-      }
-      .card-row-sub {
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .tip-box {
-        display: flex;
-        align-items: center;
-        gap: var(--awc-e-s2);
-        margin-top: var(--awc-e-s3);
-        font-size: var(--awc-e-f-meta);
-        color: var(--secondary-text-color);
-        & ha-icon {
-          --mdc-icon-size: 16px;
-          flex-shrink: 0;
-        }
-        & a {
-          color: var(--primary-color);
-        }
-      }
-      .card-picker-box {
-        margin-top: var(--awc-e-s2);
-        max-height: 520px;
-        overflow: auto;
-        border: 1px solid var(--divider-color);
-        border-radius: var(--awc-e-r-box);
-        padding: var(--awc-e-s2);
-      }
-    `;
-  }
+  static styles = editorStyles;
   setConfig(config) {
-    config = migrateConfig(config);
-    const c = { ...config };
-    this._normalizeConfigTypes(c);
-    let autofilled = false;
-    if (!c.weather_entity && this.hass && this.hass.states) {
-      const firstWeather = Object.keys(this.hass.states).find((id) =>
-        id.startsWith("weather."),
-      );
-      if (firstWeather) {
-        c.weather_entity = firstWeather;
-        autofilled = true;
-      }
-    }
-    if (
-      !c.sun_entity &&
-      this.hass &&
-      this.hass.states &&
-      this.hass.states["sun.sun"]
-    ) {
-      c.sun_entity = "sun.sun";
-      autofilled = true;
-    }
-    const cleaned = this._cleanConfig(c);
+    const next = { ...migrateConfig(config) };
+    this._normalizeConfigTypes(next);
+    // A new card starts with the entities almost everyone has.
+    const states = (this.hass && this.hass.states) || {};
+    const found = {
+      weather_entity: Object.keys(states).find((id) => id.startsWith("weather.")),
+      sun_entity: states["sun.sun"] && "sun.sun",
+    };
+    const added = Object.keys(found).filter((option) => !next[option] && found[option]);
+    for (const option of added) next[option] = found[option];
+    const cleaned = this._cleanConfig(next);
     // A change from outside (YAML, undo in Home Assistant) ends a layout step.
     if (this._layoutSwitch && configKey(cleaned) !== configKey(this._config)) this._layoutSwitch = null;
     this._config = cleaned;
-    if (c.card_color_mode === "light") this._colorModeState = "force_light";
-    else if (c.card_color_mode === "dark") this._colorModeState = "force_dark";
-    else if (c.theme_entity) this._colorModeState = "entity";
-    else this._colorModeState = "ha_theme";
-    if (autofilled) Promise.resolve().then(() => this._emit());
+    this._colorModeState = colorModeOf(next);
+    if (added.length) Promise.resolve().then(() => this._emit());
   }
+  // What the card shows: defaults, then the layout's values, then your own.
   get _formData() {
-    if (
-      this._cachedFormData &&
-      this._cachedFormConfig === this._config &&
-      this._cachedFormColorMode === this._colorModeState
-    ) {
-      return this._cachedFormData;
-    }
-    // What the card shows: defaults, then the layout's values, then your own.
-    const c = { ...CONFIG_DEFAULTS, ...this._layoutValues(), ...(this._config || {}) };
-    c._color_mode =
-      this._colorModeState ||
-      (c.card_color_mode === "light"
-        ? "force_light"
-        : c.card_color_mode === "dark"
-          ? "force_dark"
-          : c.theme_entity
-            ? "entity"
-            : "ha_theme");
-    this._cachedFormData = c;
-    this._cachedFormConfig = this._config;
-    this._cachedFormColorMode = this._colorModeState;
-    return c;
+    const { _config: config, _colorModeState: mode } = this;
+    const known = this._formCache;
+    if (known && known.config === config && known.mode === mode) return known.data;
+    const data = { ...CONFIG_DEFAULTS, ...this._layoutValues(), ...config };
+    data._color_mode = mode || colorModeOf(data);
+    this._formCache = { config, mode, data };
+    return data;
   }
   // The values the chosen layout brings (without its chips), for showing them.
   _layoutValues() {
@@ -2929,40 +1116,15 @@ class AtmosphericWeatherCardEditor extends LitElement {
     return values;
   }
   // True while a field shows the layout's value, not one of your own.
+  // True while a field shows the layout's value, not one of your own.
   _fromLayout(field) {
-    return (
-      !!field &&
-      Object.prototype.hasOwnProperty.call(this._layoutValues(), field) &&
-      !Object.prototype.hasOwnProperty.call(this._config || {}, field)
-    );
-  }
-  _colorModeSchema() {
-    const c = this._formData,
-      showThemeEntity = c._color_mode === "entity";
-    return [
-      {
-        name: "_color_mode",
-        selector: { select: { mode: "dropdown", options: OPT.color_mode } },
-      },
-      ...(showThemeEntity
-        ? [{ name: "theme_entity", selector: { entity: {} } }]
-        : []),
-    ];
+    return !!field && hasOwn(this._layoutValues(), field) && !hasOwn(this._config, field);
   }
   _renderToggleGroup(toggles) {
-    return html`<div class="toggle-group">
-      ${toggles.map(
-        (tg) =>
-          html`<label class="toggle-row">
-            <span>${t(tg.label)}</span>
-            <ha-switch
-              data-key=${tg.key}
-              .checked=${this._formData[tg.key] === true}
-              @change=${this._onToggleGroupChange}
-            ></ha-switch
-          ></label> `,
-      )}
-    </div>`;
+    const values = this._formData;
+    return switches(
+      ...toggles.map(({ key, label }) => switchRow(label, values[key] === true, (on) => this._updateField(key, on), key)),
+    );
   }
   _onToggleGroupChange(e) {
     const key = e.target && e.target.dataset && e.target.dataset.key;
@@ -3146,63 +1308,40 @@ class AtmosphericWeatherCardEditor extends LitElement {
         : undefined;
   _renderImageConditions() {
     const list = this._getImageConditions();
-    return html`${list.length === 0
-        ? html`<div class="cards-empty">${t("No images by state yet.")}</div>`
-        : ""}
-      ${list.map((rule, idx) => this._renderImageRuleRow(rule, idx, list.length))}
-      <button type="button" class="add-card-btn" @click=${this._addImageRule}>
-        <ha-icon icon="mdi:plus"></ha-icon>
-        <span>${t("Add image")}</span>
-      </button>`;
+    const rows = list.map((rule, idx) => this._renderImageRuleRow(rule, idx, list.length));
+    return html`${rows.length ? "" : box("cards-empty", t("No images by state yet."))} ${rows}
+    ${addButton("Add image", this._addImageRule)}`;
   }
   _renderImageRuleRow(rule, idx, total) {
-    const st = rule.entity && this.hass && this.hass.states[rule.entity];
-    const name =
-      (st && st.attributes && st.attributes.friendly_name) || rule.entity || t("New image");
+    const friendly = attributesOf(this.hass, rule.entity).friendly_name;
     const states = this._imageRuleStates(rule);
-    const labels = this._imageRuleStateOptions(rule);
-    const shown = states.map((v) => (labels.find((o) => o.value === v) || { label: v }).label);
-    const subtitle = rule.entity
-      ? (rule.attribute ? rule.attribute + ": " : "") +
-        (shown.length ? shown.join(", ") : t("on, open, home or active"))
-      : t("Pick an entity");
-    const pic = rule.image_day || rule.image_night;
-    const badge = html`<span
-      class="rule-thumb ${pic ? "has" : ""}"
-      style=${pic ? `background-image:url("${cssUrl(pic)}")` : ""}
-    ></span>`;
-    const data = { ...rule, state: states };
+    const options = this._imageRuleStateOptions(rule);
+    const shown = states.map((v) => (options.find((o) => o.value === v) || { label: v }).label);
+    const when = shown.length ? shown.join(", ") : t("on, open, home or active");
+    const picture = (field) => (rule[field] ? `background-image:url("${cssUrl(rule[field])}")` : "");
     const preview = (field) =>
-      html`<div class="image-thumb-pic ${rule[field] ? "has" : ""}"
-        style=${rule[field] ? `background-image:url("${cssUrl(rule[field])}")` : ""}
-      >${rule[field] ? "" : t("No image")}</div>`;
-    const body = html`<ha-form
-        .hass=${this.hass}
-        .data=${data}
-        .schema=${this._imageRuleSchema(rule)}
-        .computeLabel=${this._imageRuleLabel}
-        .computeHelper=${this._imageRuleHelper}
-        @value-changed=${(e) => this._onImageRuleChanged(idx, e)}
-      ></ha-form>
-      <div class="image-thumbs rule-images">${preview("image_day")} ${preview("image_night")}</div>
-      <ha-form
-        .hass=${this.hass}
-        .data=${data}
-        .schema=${this.constructor._imageRuleImageSchema}
-        .computeLabel=${this._imageRuleLabel}
-        @value-changed=${(e) => this._onImageRuleChanged(idx, e)}
-      ></ha-form>`;
+      html`<div class="image-thumb-pic ${rule[field] ? "has" : ""}" style=${picture(field)}>${rule[field] ? "" : t("No image")}</div>`;
+    const badgeField = rule.image_day ? "image_day" : "image_night";
+    const data = { ...rule, state: states };
+    const form = (schema) =>
+      this._form(schema, {
+        data,
+        label: this._imageRuleLabel,
+        helper: this._imageRuleHelper,
+        change: (_, e) => this._onImageRuleChanged(idx, e),
+      });
     return this._renderListRow({
       idx,
       total,
       expanded: this._expandedImageRule === idx,
-      title: name,
-      subtitle,
-      badge,
-      body,
+      title: friendly || rule.entity || t("New image"),
+      subtitle: rule.entity ? `${rule.attribute ? `${rule.attribute}: ` : ""}${when}` : t("Pick an entity"),
+      badge: html`<span class="rule-thumb ${rule[badgeField] ? "has" : ""}" style=${picture(badgeField)}></span>`,
+      body: html`${form(this._imageRuleSchema(rule))}
+        <div class="image-thumbs rule-images">${preview("image_day")} ${preview("image_night")}</div>
+        ${form(this.constructor._imageRuleImageSchema)}`,
       onToggle: () => (this._expandedImageRule = this._expandedImageRule === idx ? null : idx),
-      onMoveUp: () => this._moveImageRule(idx, -1),
-      onMoveDown: () => this._moveImageRule(idx, 1),
+      onMove: (delta) => this._moveImageRule(idx, delta),
       onRemove: () => this._removeImageRule(idx),
     });
   }
@@ -3235,42 +1374,36 @@ class AtmosphericWeatherCardEditor extends LitElement {
   }
   _moveImageRule(idx, delta) {
     const list = this._getImageConditions();
-    const target = idx + delta;
-    if (target < 0 || target >= list.length) return;
-    [list[idx], list[target]] = [list[target], list[idx]];
-    if (this._expandedImageRule === idx) this._expandedImageRule = target;
-    else if (this._expandedImageRule === target) this._expandedImageRule = idx;
-    this._updateField("image_conditions", list);
+    if (this._moveEntry(list, idx, delta, "_expandedImageRule")) this._updateField("image_conditions", list);
   }
   _removeImageRule(idx) {
     const list = this._getImageConditions();
-    list.splice(idx, 1);
-    this._expandedImageRule = null;
+    this._removeEntry(list, idx, "_expandedImageRule");
     this._updateField("image_conditions", list.length ? list : undefined);
   }
-  _imageStatusSchema() {
-    const c = this._formData,
-      hasStatus = !!c.status_entity;
-    return [
-      { name: "status_entity", selector: { entity: {} } },
-      ...(hasStatus
-        ? [
-            {
-              type: "grid",
-              name: "",
-              schema: [
-                { name: "status_day", selector: { text: {} } },
-                { name: "status_night", selector: { text: {} } },
-              ],
-            },
-          ]
-        : []),
-    ];
+  // Moving and removing works the same in the three lists of the editor. open
+  // names the property with the index of the entry that is unfolded, so the
+  // same entry stays open.
+  _moveEntry(list, idx, delta, open) {
+    const target = idx + delta;
+    if (target < 0 || target >= list.length) return false;
+    list.splice(target, 0, ...list.splice(idx, 1));
+    if (this[open] === idx) this[open] = target;
+    else if (this[open] === target) this[open] = idx;
+    return true;
   }
-  _computeLabel = (schema) => {
-    if (!schema || !schema.name) return "";
-    return t(LABELS[schema.name] || schema.name);
-  };
+  _removeEntry(list, idx, open) {
+    list.splice(idx, 1);
+    if (this[open] === idx) this[open] = null;
+    else if (this[open] > idx) this[open] -= 1;
+  }
+  _imageStatusSchema() {
+    const picture = (name) => ({ name, selector: { text: {} } });
+    const entity = { name: "status_entity", selector: { entity: {} } };
+    if (!this._formData.status_entity) return [entity];
+    return [entity, { type: "grid", name: "", schema: ["status_day", "status_night"].map(picture) }];
+  }
+  _computeLabel = (schema) => (schema && schema.name ? t(LABELS[schema.name] || schema.name) : "");
   _computeHelper = (schema) => {
     if (!schema || !schema.name) return undefined;
     const own = HELPERS[schema.name] ? t(HELPERS[schema.name]) : undefined;
@@ -3307,15 +1440,12 @@ class AtmosphericWeatherCardEditor extends LitElement {
       ? this._config.card_height
       : "";
   }
+  // Width and height of a chip: a bare number is pixels, a size with its unit
+  // stays as it is ("60%"), and text that is no size at all goes.
   _normalizeCssSizeValue(value) {
     if (value === null || value === undefined) return value;
-    if (typeof value === "number" && Number.isFinite(value))
-      return `${value}px`;
-    const raw = String(value).trim();
-    if (!raw) return "";
-    const m = raw.match(/^-?\d+(?:\.\d+)?/);
-    if (m) return `${m[0]}px`;
-    return "";
+    const size = cssSize(value);
+    return /^-?[\d.]+(px|%|em|rem|ch|vw|vh|cqw|cqh|cqmin|cqmax)$|^(calc|min|max|clamp)\(.*\)$|^auto$/i.test(size) ? size : "";
   }
   _coerceNumberLike(value) {
     if (typeof value !== "string") return value;
@@ -3369,199 +1499,107 @@ class AtmosphericWeatherCardEditor extends LitElement {
       obj.chips = obj.chips.map((chip) => this._normalizeChipTypes(chip));
     return obj;
   }
+  // A form sends all the values it shows, changed or not.
   _valueChanged(ev) {
     ev.stopPropagation();
-    if (!this._config) return;
-    const prev = this._config;
-    const incoming = { ...((ev.detail && ev.detail.value) || {}) };
-    const strip = [];
-    if (Object.prototype.hasOwnProperty.call(incoming, "card_height")) {
-      this._cardHeightError = this._isValidCardHeight(incoming.card_height)
-        ? ""
-        : t("Invalid height. Use auto, 160, 160px, 40vh, or 80%.");
-      incoming.card_height = this._normalizeCardHeight(incoming.card_height);
+    const before = this._config;
+    if (!before) return;
+    const { _color_mode: colorMode, ...values } = (ev.detail && ev.detail.value) || {};
+    const remove = [];
+    if (hasOwn(values, "card_height")) values.card_height = this._checkedHeight(values.card_height);
+    if (COLOR_MODES[colorMode]) {
+      const { stored, unused } = COLOR_MODES[colorMode];
+      this._colorModeState = colorMode;
+      remove.push(...unused);
+      if (stored) values.card_color_mode = stored;
+      const states = (this.hass && this.hass.states) || {};
+      if (colorMode === "entity")
+        values.theme_entity = values.theme_entity || values.sun_entity || ("sun.sun" in states ? "sun.sun" : "");
     }
-    if (incoming._color_mode !== undefined) {
-      this._colorModeState = incoming._color_mode;
-      switch (incoming._color_mode) {
-        case "ha_theme":
-          strip.push("theme_entity", "card_color_mode");
-          break;
-        case "entity":
-          strip.push("card_color_mode");
-          if (!incoming.theme_entity) {
-            incoming.theme_entity =
-              incoming.sun_entity ||
-              (this.hass && this.hass.states && this.hass.states["sun.sun"]
-                ? "sun.sun"
-                : "");
-          }
-          break;
-        case "force_light":
-          strip.push("theme_entity");
-          incoming.card_color_mode = "light";
-          break;
-        case "force_dark":
-          strip.push("theme_entity");
-          incoming.card_color_mode = "dark";
-          break;
-      }
-    }
-    delete incoming._color_mode;
-    // A form sends all its shown values back; the layout's stay unsaved
-    // until you change them.
-    const layout = this._layoutValues();
-    for (const [k, v] of Object.entries(layout))
-      if (!Object.prototype.hasOwnProperty.call(prev, k) && incoming[k] === v) delete incoming[k];
-    if (incoming.status_entity && !prev.status_entity) {
-      if (!incoming.status_day && incoming.image_day)
-        incoming.status_day = incoming.image_day;
-      if (!incoming.status_night && incoming.image_night)
-        incoming.status_night = incoming.image_night;
-    }
-    if (incoming.card_square === true && prev.card_square !== true)
-      strip.push("card_height");
-    this._patch(incoming, { replace: true, strip });
+    // The layout's values stay unsaved until you change them.
+    for (const [option, value] of Object.entries(this._layoutValues()))
+      if (values[option] === value && !hasOwn(before, option)) delete values[option];
+    // A new status entity starts with the pictures the card has.
+    if (values.status_entity && !before.status_entity)
+      for (const time of ["day", "night"]) values[`status_${time}`] = values[`status_${time}`] || values[`image_${time}`];
+    if (values.card_square === true && before.card_square !== true) remove.push("card_height");
+    this._patch(values, { replace: true, strip: remove });
   }
-  _patch(changes, opts) {
-    const options = opts || {};
-    const base = options.replace ? {} : { ...(this._config || {}) };
-    const next = { ...base, ...changes };
-    if (Array.isArray(options.strip)) {
-      for (const k of options.strip) delete next[k];
-    }
+  // The card height as it is saved. A value that is no height is reported below
+  // the field and the last good one stays.
+  _checkedHeight(value) {
+    this._cardHeightError = this._isValidCardHeight(value) ? "" : t("Invalid height. Use auto, 160, 160px, 40vh, or 80%.");
+    return this._normalizeCardHeight(value);
+  }
+  // Every change goes through here: changes on top of the config (or instead
+  // of it, with replace), without the options in strip.
+  _patch(changes, { replace = false, strip = [], layoutStep = false } = {}) {
+    const next = { ...(replace ? null : this._config), ...changes };
+    for (const option of strip) delete next[option];
     // Any change outside a layout step ends that step: its Undo would
     // otherwise take this change back too.
-    if (!options.layoutStep) this._layoutSwitch = null;
+    if (!layoutStep) this._layoutSwitch = null;
     this._config = this._cleanConfig(next);
     this._emit();
   }
-  _computeInactiveKeys(c) {
-    const out = new Set();
-    if (c.card_color_mode === "light" || c.card_color_mode === "dark")
-      out.add("theme_entity");
-    const chipLayout = c.chip_area_layout || "wrap";
-    if (chipLayout !== "grid") out.add("chip_area_columns");
-    if (!c.forecast_curve || c.forecast_curve === "off") out.add("forecast_curve_height");
-    if (chipLayout !== "horizontal-scroll" && chipLayout !== "vertical-scroll")
-      out.add("chip_area_scroll_count");
-    const isScroll =
-      chipLayout === "horizontal-scroll" || chipLayout === "vertical-scroll";
-    if (!isScroll) {
-      out.add("chip_area_height");
-      out.add("chip_area_full_width");
-    }
-    if (!c.chip_area_grouped) out.add("chip_area_separator");
-    if (!c.wind_compass || c.wind_compass === "off") {
-      out.add("wind_compass_position");
-      out.add("wind_compass_cardinal");
-      out.add("wind_compass_degrees");
-      out.add("wind_compass_speed");
-    }
-    if (!c.wind_compass || c.wind_compass === "off" || c.wind_compass === "pill")
-      out.add("wind_compass_background");
-    if (c.wind_style !== "leaves") out.add("leaf_density");
-    if (!c.seasonal || c.seasonal === "off")
-      for (const k of [
-        "seasonal_lights_style",
-        "seasonal_lights",
-        "seasonal_flyovers",
-        "seasonal_star",
-        "seasonal_fireworks",
-        "seasonal_meteors",
-      ])
-        out.add(k);
-    if (!c.card_layout || !Array.isArray(c.chips) || c.chips.length === 0) out.add("layout_chips");
-    return out;
-  }
+  // The config as it is saved: short and in a fixed order.
   _cleanConfig(config) {
-    const out = { ...config };
-    this._normalizeConfigTypes(out);
-    for (const key of Object.keys(out)) {
-      const v = out[key];
-      if (v === "" || v === null || v === undefined) {
-        delete out[key];
-        continue;
-      }
-      if (Array.isArray(v) && v.length === 0) {
-        delete out[key];
-        continue;
-      }
-      if (
-        typeof v === "object" &&
-        !Array.isArray(v) &&
-        Object.keys(v).length === 0
-      )
-        delete out[key];
-    }
+    const out = this._normalizeConfigTypes({ ...config });
+    delete out._color_mode;
+    const isEmpty = (value) =>
+      value === undefined || value === null || value === "" || (typeof value === "object" && !Object.keys(value).length);
+    for (const option of Object.keys(out)) if (isEmpty(out[option])) delete out[option];
     // A value equal to the default goes, because the card falls back to the
     // default anyway. Not where the layout brings another value: there the
     // default is your choice against the layout (wind_compass: off in Home),
     // and without it the layout's value would come back.
     const look = layoutLook(out);
-    for (const [k, defVal] of Object.entries(CONFIG_DEFAULTS)) {
-      const layoutDiffers = Object.prototype.hasOwnProperty.call(look, k) && look[k] !== defVal;
-      if (out[k] === defVal && !layoutDiffers) delete out[k];
-    }
+    for (const [option, usual] of Object.entries(CONFIG_DEFAULTS))
+      if (out[option] === usual && (!hasOwn(look, option) || look[option] === usual)) delete out[option];
     // Settings without effect go, judged by what the card shows: the
     // layout's values under your own.
-    const inactive = this._computeInactiveKeys({ ...look, ...out });
-    for (const k of inactive) delete out[k];
-    delete out._color_mode;
-    const ordered = {};
-    for (const k of KEY_ORDER) {
-      if (k === "custom_cards") continue;
-      if (k in out) ordered[k] = out[k];
-    }
-    for (const k of Object.keys(out)) {
-      if (k === "custom_cards") continue;
-      if (!(k in ordered)) ordered[k] = out[k];
-    }
-    if ("custom_cards" in out) ordered.custom_cards = out.custom_cards;
-    return ordered;
+    const shown = { ...look, ...out };
+    for (const [applies, ...unused] of WITHOUT_EFFECT) if (applies(shown)) for (const option of unused) delete out[option];
+    const { custom_cards: cards, ...rest } = out;
+    const place = (option) => (KEY_ORDER.includes(option) ? KEY_ORDER.indexOf(option) : KEY_ORDER.length);
+    const sorted = Object.keys(rest).sort((a, b) => place(a) - place(b));
+    return {
+      ...Object.fromEntries(sorted.map((option) => [option, rest[option]])),
+      ...(cards ? { custom_cards: cards } : {}),
+    };
   }
   _emit() {
-    const config = { ...(this._config || {}) };
-    this.dispatchEvent(
-      new CustomEvent("config-changed", {
-        detail: { config },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    const saved = { config: { ...this._config } };
+    this.dispatchEvent(new CustomEvent("config-changed", { bubbles: true, composed: true, detail: saved }));
   }
-  _renderForm(schema) {
-    if (!schema || schema.length === 0) return "";
+  // An option as a text field shows it.
+  _asText(field) {
+    return String(this._formData[field] || "");
+  }
+  // Home Assistant's own form. change gets the new values and the event.
+  _form(schema, { data, label = this._computeLabel, helper = this._computeHelper, change, style, disabled = false }) {
     return html`<ha-form
+      style=${style || nothing}
       .hass=${this.hass}
-      .data=${this._formData}
+      .data=${data}
       .schema=${schema}
-      .computeLabel=${this._computeLabel}
-      .computeHelper=${this._computeHelper}
-      @value-changed=${this._valueChanged}
+      .computeLabel=${label}
+      .computeHelper=${helper}
+      .disabled=${disabled}
+      @value-changed=${(e) => {
+        e.stopPropagation();
+        change((e.detail && e.detail.value) || {}, e);
+      }}
     ></ha-form>`;
   }
-  _renderClearableText(name) {
-    const val = (this._formData || {})[name];
-    return html`<div class="clearable-field">
-      ${this._renderForm([{ name, selector: { text: {} } }])}
-      ${val
-        ? html`<button
-            type="button"
-            class="clear-btn"
-            title=${t("Clear")}
-            data-field=${name}
-            @click=${this._onClearFieldClick}
-          >
-            <ha-icon icon="mdi:close"></ha-icon>
-          </button>`
-        : ""}
-    </div>`;
+  // The same for options of the card.
+  _renderForm(schema, { disabled = false } = {}) {
+    if (!schema || !schema.length) return "";
+    return this._form(schema, { data: this._formData, disabled, change: (_, e) => this._valueChanged(e) });
   }
-  _onClearFieldClick(e) {
-    const field = this._ds(e, "field");
-    if (!field) return;
-    this._updateField(field, "");
+  _renderClearableText(name) {
+    const field = this._renderForm([{ name, selector: { text: {} } }]);
+    return box("clearable-field", field, this._asText(name) ? clearButton(() => this._updateField(name, ""), name) : "");
   }
   _ds(e, key) {
     return e.currentTarget && e.currentTarget.dataset
@@ -3569,171 +1607,43 @@ class AtmosphericWeatherCardEditor extends LitElement {
       : "";
   }
   _renderDisclosure(label, content) {
-    const isAdvanced = label === "Advanced options";
-    return html`<details class="disclosure" @toggle=${this._onDisclosureToggle}>
-      <summary>
-        <ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>
-        ${isAdvanced ? html`<ha-icon icon="mdi:cog-outline"></ha-icon>` : ""}
-        <span>${t(label)}</span>
-      </summary>
-      <div class="disclosure-body">${content}</div>
-    </details>`;
+    return fold(label, content, label === "Advanced options" ? "mdi:cog-outline" : "");
   }
-  _onDisclosureToggle(e) {
-    const el = e.currentTarget;
-    if (!el.open) return;
-    const parent = el.parentElement;
-    if (!parent) return;
-    parent
-      .querySelectorAll(":scope > details.disclosure[open]")
-      .forEach((d) => {
-        if (d !== el) d.open = false;
-      });
+  // The place an option stands for, also while it is not set.
+  _shownSpot(field) {
+    const own = this._formData[field];
+    if (own) return String(own);
+    if (field !== "custom_cards_position") return USUAL_SPOTS[field] || "";
+    // Embedded cards keep out of the way of the chips, at the bottom.
+    const chips = this._shownSpot("chip_area_position");
+    const side = chips.includes("left") ? "right" : chips.includes("right") ? "left" : "center";
+    return `bottom-${side}`;
   }
-  _renderPositionGrid(field, gridDef) {
-    const prepared = PREPARED_POSITION_GRIDS[field];
-    const { valueMap, reverseMap, cellsFlat: cells, disabledSet } = prepared;
-    const stored = this._formData[field] || "",
-      value = reverseMap[stored] || stored,
-      helper = HELPERS[field] ? t(HELPERS[field]) : "",
-      labelText = t(LABELS[field] || field);
-    return html`<div class="grid-picker">
-      <div class="grid-picker-label">${labelText}</div>
-      <div class="grid-3x3" role="radiogroup" aria-label=${labelText}>
-        ${cells.map((val) => {
-          if (val === null) return html`<div class="grid-cell empty"></div>`;
-          const isDisabled = disabledSet.has(val);
-          const mappedValue = valueMap[val] || val;
-          return html`<button
-            type="button"
-            role="radio"
-            class="grid-cell ${value === val ? "active" : ""} ${isDisabled
-              ? "disabled"
-              : ""}"
-            ?disabled=${isDisabled}
-            data-field=${field}
-            data-value=${mappedValue}
-            title=${isDisabled ? t("{value} (not supported here)", { value: val }) : val}
-            aria-label=${val}
-            @click=${this._onPositionGridSelect}
-          ></button>`;
-        })}
-      </div>
-      ${gridDef.extras
-        ? html`<div class="grid-extras">
-            ${gridDef.extras.map(
-              (ex) =>
-                html`<button
-                  type="button"
-                  class="grid-extra ${value === ex.value ? "active" : ""}"
-                  aria-pressed=${value === ex.value ? "true" : "false"}
-                  data-field=${field}
-                  data-value=${ex.value}
-                  @click=${this._onPositionGridSelect}
-                >
-                  ${t(ex.label)}
-                </button>`,
-            )}
-          </div>`
-        : ""}
-      ${helper ? html`<div class="grid-helper">${helper}</div>` : ""}
-    </div>`;
+  _renderPositionGrid(field) {
+    return spotGrid(LABELS[field], this._shownSpot(field), (value) => this._setField(field, value), {
+      field,
+      helper: HELPERS[field],
+    });
   }
-  _onPositionGridSelect(e) {
-    const target = e.currentTarget;
-    if (!target || target.disabled) return;
-    const field = target.dataset && target.dataset.field;
-    const value = target.dataset && target.dataset.value;
-    if (!field || value === undefined) return;
-    this._setField(field, value);
-  }
+  // Picking the active value again removes it.
   _setField(field, value) {
-    const current = this._config || {};
-    if (current[field] === value) {
-      this._patch({}, { strip: [field] });
-      return;
-    }
-    this._patch({ [field]: value });
+    this._updateField(field, (this._config || {})[field] === value ? undefined : value);
   }
   _updateField(field, value) {
-    if (field === "card_height") {
-      this._cardHeightError = this._isValidCardHeight(value)
-        ? ""
-        : t("Invalid height. Use auto, 160, 160px, 40vh, or 80%.");
-      value = this._normalizeCardHeight(value);
-    }
-    const isEmpty = value === null || value === undefined || value === "";
-    if (isEmpty) {
-      this._patch({}, { strip: [field] });
-      return;
-    }
-    this._patch({ [field]: value });
+    const next = field === "card_height" ? this._checkedHeight(value) : value;
+    if (next === undefined || next === null || next === "") this._patch({}, { strip: [field] });
+    else this._patch({ [field]: next });
   }
   _setCardStyle(value) {
-    if (value === "standalone") {
-      this._patch(
-        { card_style: value },
-        {
-          strip: [
-            "card_full_width",
-            "card_mask_vertical",
-            "card_mask_horizontal",
-          ],
-        },
-      );
-      return;
-    }
-    this._patch({ card_style: value });
-  }
-  _onPanelToggle(id, expanded) {
-    if (expanded) this._openPanel = id;
-    else if (this._openPanel === id) this._openPanel = null;
+    // Without the theme's card around it there is nothing to fade or widen.
+    const immersiveOnly = ["card_full_width", "card_mask_vertical", "card_mask_horizontal"];
+    this._patch({ card_style: value }, { strip: value === "standalone" ? immersiveOnly : [] });
   }
   _onPanelExpandedChanged(e) {
     const panel = this._ds(e, "panel");
     if (!panel) return;
-    this._onPanelToggle(panel, !!(e.detail && e.detail.expanded));
-  }
-  _onTrimmedFieldChange(e) {
-    const field = this._ds(e, "field");
-    if (!field) return;
-    this._updateField(field, (e.target.value || "").trim());
-  }
-  _onRawFieldChange(e) {
-    const field = this._ds(e, "field");
-    if (!field) return;
-    this._updateField(field, e.target.value || "");
-  }
-  _onOffsetPartChange(e) {
-    const indexRaw = this._ds(e, "offsetIndex");
-    const index = Number(indexRaw);
-    if (!Number.isInteger(index)) return;
-    this._setOffsetPart(index, e.target.value);
-  }
-  _onSegmentedFieldSelect(e) {
-    const field = this._ds(e, "field");
-    if (!field) return;
-    const value = this._ds(e, "value");
-    const valueType = this._ds(e, "valueType") || "string";
-    if (valueType === "number") {
-      const n = Number(value);
-      if (!Number.isFinite(n)) return;
-      this._updateField(field, n);
-      return;
-    }
-    if (valueType === "boolean") {
-      this._updateField(field, value === "true");
-      return;
-    }
-    if (field === "card_layout") {
-      this._pickLayout(valueType === "empty" ? "" : value);
-      return;
-    }
-    if (valueType === "empty") {
-      this._updateField(field, "");
-      return;
-    }
-    this._updateField(field, value);
+    if (e.detail && e.detail.expanded) this._openPanel = panel;
+    else if (this._openPanel === panel) this._openPanel = null;
   }
   // Picking a layout is one step you can take back as a whole. It drops your
   // own values for the settings the layout brings, so it looks as intended
@@ -3841,188 +1751,86 @@ class AtmosphericWeatherCardEditor extends LitElement {
     this._layoutSwitch = { ...step, ask: hasOwn ? "keep" : null, chips: null };
     this._patch(after, { replace: true, layoutStep: true });
   }
-  _onChipAreaBackgroundModeSelect(e) {
-    const mode = this._ds(e, "bgMode");
-    if (!mode) return;
-    if (mode === "off") {
-      this._updateField("chip_area_background", false);
-      return;
-    }
-    this._updateField("chip_area_background", true);
-    this._updateField("card_background_style", mode);
-  }
   _renderCardStyleSegmented() {
-    const c = this._formData,
-      isSquare = c.card_square === true,
-      current = c.card_style || "standalone";
-    const opts = [
-      { value: "immersive", label: "Immersive" },
-      { value: "standalone", label: "Standalone" },
-    ];
+    const { card_square: isSquare, card_style: style = "standalone" } = this._formData;
+    const options = asOptions({ immersive: "Immersive", standalone: "Standalone" });
     return html`<div class="grid-picker">
-      <div class="segmented" role="radiogroup" aria-label=${t(LABELS.card_style)}>
-        ${opts.map(
-          (o) =>
-            html`<button
-              type="button"
-              role="radio"
-              data-value=${o.value}
-              class=${current === o.value ? "active" : ""}
-              @click=${this._onCardStyleSelect}
-            >
-              ${t(o.label)}
-            </button>`,
-        )}
-      </div>
+      ${choice(options, { current: style, pick: (value) => this._setCardStyle(value), label: LABELS.card_style })}
       <div class="composite-helper">
-        ${current === "immersive"
+        ${style === "immersive"
           ? t("The card uses no background at all.")
           : t("Background color based on the weather.")}
       </div>
       <div class="compact-fields">
-        ${isSquare
-          ? ""
-          : this._renderCompactField("card_height", "e.g. 220 or auto")}
-        ${this._renderCompactField("card_padding", "e.g. 16px")}
+        ${isSquare === true ? "" : this._renderCompactField("card_height", "220 or auto")}
+        ${this._renderCompactField("card_padding", "16px")}
       </div>
-      ${current === "standalone"
+      ${style === "standalone"
         ? html`<div class="toggle-group">${this._renderSwitch("effect_text_scrim", true)}</div>`
         : ""}
     </div>`;
   }
-  _onCardStyleSelect(e) {
-    const value = this._ds(e, "value");
-    if (!value) return;
-    this._setCardStyle(value);
-  }
   _renderCelestialOffsetPicker() {
+    return this._offsetFields("Offset from edge", "celestial_x", "celestial_y");
+  }
+  // Two fields for how far something moves from its place.
+  _offsetFields(label, xField, yField, helper) {
+    const input = (axis, field) =>
+      html`<span class="composite-unit">${axis}</span>
+        <input
+          type="text"
+          class="composite-number"
+          style="flex:1;min-width:0"
+          placeholder="0"
+          data-field=${field}
+          .value=${this._asText(field)}
+          @change=${({ target }) => this._updateField(field, target.value.trim())}
+        />`;
     return html`<div class="composite">
-      <div class="composite-label">${t("Offset from edge")}</div>
-      ${this._renderOffsetXYRow(
-        "celestial_x",
-        "celestial_y",
-        (field, val) =>
-          html`<input
-            type="text"
-            class="composite-number"
-            placeholder="0"
-            style="flex:1;min-width:0"
-            data-field=${field}
-            .value=${String(val || "")}
-            @change=${this._onTrimmedFieldChange}
-          />`,
-      )}
+      <div class="composite-label">${t(label)}</div>
+      <div class="composite-row" style="flex-wrap:nowrap">${input("X", xField)} ${input("Y", yField)}</div>
+      ${helper ? html`<div class="composite-helper">${t(helper)}</div>` : ""}
     </div>`;
   }
-  _renderOffsetXYRow(xField, yField, renderInput) {
-    const c = this._formData;
-    return html`<div class="composite-row" style="flex-wrap:nowrap">
-      <span class="composite-unit">X</span>
-      ${renderInput(xField, c[xField])}
-      <span class="composite-unit">Y</span>
-      ${renderInput(yField, c[yField])}
-    </div>`;
-  }
-  _parseOffset(raw) {
-    if (!raw || typeof raw !== "string") return [0, 0, 0, 0];
-    const parts = raw
-      .trim()
+  // card_offset is a CSS margin: one to four values, clockwise from the top.
+  _offsetParts() {
+    const [top = 0, right = top, bottom = top, left = right] = trimmed(this._formData.card_offset)
       .split(/\s+/)
-      .map((p) => parseInt(p, 10) || 0);
-    switch (parts.length) {
-      case 0:
-        return [0, 0, 0, 0];
-      case 1:
-        return [parts[0], parts[0], parts[0], parts[0]];
-      case 2:
-        return [parts[0], parts[1], parts[0], parts[1]];
-      case 3:
-        return [parts[0], parts[1], parts[2], parts[1]];
-      default:
-        return [parts[0], parts[1], parts[2], parts[3]];
-    }
+      .map((part) => parseInt(part, 10) || 0);
+    return [top, right, bottom, left];
   }
-  _serializeOffset(arr) {
-    if (arr.every((v) => v === 0)) return "";
-    return arr.map((v) => `${v}px`).join(" ");
-  }
-  _setOffsetPart(index, rawValue) {
-    const parts = this._parseOffset(this._formData.card_offset);
-    parts[index] = parseInt(rawValue, 10) || 0;
-    this._updateField("card_offset", this._serializeOffset(parts));
+  _setOffsetPart(side, value) {
+    const parts = this._offsetParts();
+    parts[side] = parseInt(value, 10) || 0;
+    this._updateField("card_offset", parts.some(Boolean) ? parts.map((part) => `${part}px`).join(" ") : "");
   }
   _renderImageOffsetPicker() {
-    const c = this._formData;
-    if (!c.image_day && !c.image_night) return "";
-    return html`<div class="composite">
-      <div class="composite-label">${t("Image Offset")}</div>
-      ${this._renderOffsetXYRow(
-        "image_x",
-        "image_y",
-        (field, val) =>
-          html`<input
-            type="text"
-            class="composite-number"
-            placeholder="0"
-            style="flex:1;min-width:0"
-            data-field=${field}
-            .value=${String(val || "")}
-            @change=${this._onTrimmedFieldChange}
-          />`,
-      )}
-      <div class="composite-helper">
-        ${t("Fine-tune image position. Pixels or CSS values, e.g. -20 or 10%.")}
-      </div>
-    </div>`;
+    const { image_day: day, image_night: night } = this._formData;
+    if (!day && !night) return "";
+    const helper = "Moves the picture a little: pixels like -20, or a share of the card like 10%.";
+    return this._offsetFields("Image Offset", "image_x", "image_y", helper);
   }
   _renderOffsetPicker() {
-    const parts = this._parseOffset(this._formData.card_offset),
-      edges = ["Top", "Right", "Bottom", "Left"].map((e) => t(e));
-    return html`<div class="composite">
-      <div class="composite-label">${t(LABELS.card_offset)}</div>
-      <div class="composite-grid-4">
-        ${edges.map(
-          (label, i) =>
-            html`<label>
-              <span>${label}</span>
-              <input
-                type="number"
-                step="1"
-                data-offset-index=${String(i)}
-                .value=${String(parts[i])}
-                @change=${this._onOffsetPartChange}
-            /></label>`,
-        )}
-      </div>
-      ${HELPERS.card_offset
-        ? html`<div class="composite-helper">${HELPERS.card_offset}</div>`
-        : ""}
-    </div>`;
+    const names = ["Top", "Right", "Bottom", "Left"];
+    const sides = this._offsetParts().map((pixels, i) => {
+      const write = ({ target }) => this._setOffsetPart(i, target.value);
+      return html`<label>${caption("", names[i])} <input step="1" type="number" .value=${`${pixels}`} @change=${write} /></label>`;
+    });
+    return box("composite", box("composite-label", t(LABELS.card_offset)), box("composite-grid-4", sides));
   }
   _renderCustomCardsEditor() {
     const cards = this._getCustomCards();
-    if (this._openPanel === "cards" && this._cardEditorsReady === undefined)
-      this._loadCardEditors();
-    const picker =
-      this._cardPickerOpen && this._cardEditorsReady
+    if (this._openPanel === "cards" && this._cardEditorsReady === undefined) this._loadCardEditors();
+    const picking = this._cardPickerOpen;
+    return html`${cards.length
+        ? cards.map((card, idx) => this._renderCardRow(card, idx, cards.length))
+        : box("cards-empty", t("No cards yet."))}
+      ${addButton(picking ? "Cancel" : "Add card", this._addBlankCard, { iconName: picking ? "mdi:close" : "mdi:plus" })}
+      ${picking && this._cardEditorsReady
         ? html`<div class="card-picker-box">
-            <hui-card-picker
-              .hass=${this.hass}
-              .lovelace=${this._lovelace()}
-              @config-changed=${this._onCardPicked}
-            ></hui-card-picker>
+            <hui-card-picker .hass=${this.hass} .lovelace=${this._lovelace()} @config-changed=${this._onCardPicked}></hui-card-picker>
           </div>`
-        : "";
-    return html`${cards.length === 0
-        ? html`<div class="cards-empty">${t("No cards yet.")}</div>`
-        : cards.map((card, idx) =>
-            this._renderCardRow(card, idx, cards.length),
-          )}
-      <button type="button" class="add-card-btn" @click=${this._addBlankCard}>
-        <ha-icon icon=${this._cardPickerOpen ? "mdi:close" : "mdi:plus"}></ha-icon>
-        <span>${this._cardPickerOpen ? t("Cancel") : t("Add card")}</span>
-      </button>
-      ${picker}`;
+        : ""}`;
   }
   // Home Assistant loads its card editors on demand. Creating a stack card
   // editor pulls in hui-card-picker and hui-card-element-editor.
@@ -4086,90 +1894,33 @@ class AtmosphericWeatherCardEditor extends LitElement {
     e.stopPropagation();
     const config = e.detail && e.detail.config;
     if (!config || typeof config !== "object") return;
-    const cards = [...this._getCustomCards(), config];
     this._cardPickerOpen = false;
-    this._expandedCard = cards.length - 1;
-    this._updateField("custom_cards", cards);
+    this._appendCard(config);
   }
-  _renderListRow({
-    idx,
-    total,
-    expanded,
-    title,
-    subtitle,
-    badge,
-    onToggle,
-    onMoveUp,
-    onMoveDown,
-    onRemove,
-    onDuplicate,
-    body,
-  }) {
-    return html`<div class="card-row ${expanded ? "expanded" : ""}">
-      <div class="card-row-head" @click=${onToggle}>
-        <ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>
-        ${badge ? badge : ""}
-        <span class="card-row-text"
-          ><span class="card-row-title">${title}</span>${subtitle
-            ? html`<span class="card-row-sub">${subtitle}</span>`
-            : ""}</span
-        >
-        <div class="card-row-actions" @click=${this._onStopPropagation}>
-          <button
-            type="button"
-            title=${t("Move up")}
-            ?disabled=${idx === 0}
-            @click=${onMoveUp}
-          >
-            <ha-icon icon="mdi:arrow-up"></ha-icon>
-          </button>
-          <button
-            type="button"
-            title=${t("Move down")}
-            ?disabled=${idx === total - 1}
-            @click=${onMoveDown}
-          >
-            <ha-icon icon="mdi:arrow-down"></ha-icon>
-          </button>
-          ${onDuplicate
-            ? html`<button
-                type="button"
-                title=${t("Duplicate")}
-                @click=${onDuplicate}
-              >
-                <ha-icon icon="mdi:content-copy"></ha-icon>
-              </button>`
-            : ""}
-          <button type="button" title=${t("Delete")} @click=${onRemove}>
-            <ha-icon icon="mdi:delete-outline"></ha-icon>
-          </button>
-        </div>
-      </div>
-      ${expanded ? html`<div class="card-row-body">${body}</div>` : ""}
-    </div>`;
-  }
-  _onStopPropagation(e) {
-    e.stopPropagation();
-  }
-  _onCustomCardSizeChange(e) {
-    const idx = Number(this._ds(e, "cardIdx") || NaN);
-    const key = this._ds(e, "cardKey");
-    if (this._badIdx(idx) || !key) return;
+  _appendCard(config) {
     const cards = this._getCustomCards();
-    const card = cards[idx] && typeof cards[idx] === "object" ? cards[idx] : {};
-    const next = { ...card };
-    const v = (e.target.value || "").trim();
-    if (v) next[key] = v;
-    else delete next[key];
-    this._updateCardAt(idx, next);
+    this._expandedCard = cards.length;
+    this._updateField("custom_cards", cards.concat(config));
   }
-  _onCustomCardFormValueChanged(e) {
-    e.stopPropagation();
-    const idx = Number(this._ds(e, "cardIdx") || NaN);
-    if (this._badIdx(idx)) return;
-    this._updateCardAt(
-      idx,
-      (e.detail && e.detail.value && e.detail.value._card) || {},
+  // One entry of a list: a head with title and buttons, and the body while it
+  // is open.
+  _renderListRow({ idx, total, expanded, title, subtitle, badge, body, onToggle, onMove, onRemove, onDuplicate }) {
+    const line = (part, text) => (text ? html`<span class="card-row-${part}">${text}</span>` : "");
+    const actions = [
+      iconButton("Move up", "mdi:arrow-up", () => onMove(-1), { disabled: idx === 0 }),
+      iconButton("Move down", "mdi:arrow-down", () => onMove(1), { disabled: idx === total - 1 }),
+      onDuplicate ? iconButton("Duplicate", "mdi:content-copy", onDuplicate) : "",
+      iconButton("Delete", "mdi:delete-outline", onRemove),
+    ];
+    // A click on a button is no click on the head around it.
+    const keepOpen = (e) => e.stopPropagation();
+    return box(
+      `card-row ${expanded ? "expanded" : ""}`,
+      html`<div class="card-row-head" @click=${onToggle}>
+        ${haIcon("mdi:chevron-right", { className: "chevron" })} ${badge || ""} ${line("text", [line("title", title), line("sub", subtitle)])}
+        <div @click=${keepOpen} class="card-row-actions">${actions}</div>
+      </div>`,
+      expanded ? box("card-row-body", body) : "",
     );
   }
   // The card config without our own size keys, for Home Assistant's editor.
@@ -4182,144 +1933,103 @@ class AtmosphericWeatherCardEditor extends LitElement {
     cache.set(card, inner);
     return inner;
   }
-  _onCustomCardEditorChanged(e) {
+  _onCustomCardEditorChanged(idx, e) {
     e.stopPropagation();
-    const idx = Number(this._ds(e, "cardIdx") || NaN);
     const config = e.detail && e.detail.config;
-    if (this._badIdx(idx) || !config || typeof config !== "object") return;
-    const prev = this._getCustomCards()[idx] || {};
-    const next = { ...config };
-    if (prev.custom_width) next.custom_width = prev.custom_width;
-    if (prev.custom_height) next.custom_height = prev.custom_height;
-    this._updateCardAt(idx, next);
+    if (!config || typeof config !== "object") return;
+    // Home Assistant's editor does not know our two sizes.
+    const { custom_width, custom_height } = this._getCustomCards()[idx] || {};
+    const sizes = { ...(custom_width && { custom_width }), ...(custom_height && { custom_height }) };
+    this._updateCardAt(idx, { ...config, ...sizes });
   }
   _renderCardRow(card, idx, total) {
-    const expanded = this._expandedCard === idx;
-    const title =
-      card && card.type ? String(card.type).replace(/^custom:/, "") : "card";
-    const body = html`<div class="card-size-row">
-        <div class="offset-field">
-          <span class="offset-field-label">${t("Width")}</span>
-          <input
-            type="text"
-            placeholder=${t("e.g. 140px or 60%")}
-            data-card-idx=${String(idx)}
-            data-card-key="custom_width"
-            .value=${card.custom_width || ""}
-            @change=${this._onCustomCardSizeChange}
-          />
-        </div>
-        <div class="offset-field">
-          <span class="offset-field-label">${t("Height")}</span>
-          <input
-            type="text"
-            placeholder=${t("e.g. 110px")}
-            data-card-idx=${String(idx)}
-            data-card-key="custom_height"
-            .value=${card.custom_height || ""}
-            @change=${this._onCustomCardSizeChange}
-          />
-        </div>
-      </div>
-      ${this._cardEditorsReady
+    const own = card && typeof card === "object" ? card : {};
+    const size = (label, key, placeholder) =>
+      smallField(
+        t(label),
+        own[key],
+        (value) => {
+          const { [key]: _, ...rest } = own;
+          this._updateCardAt(idx, value ? { ...rest, [key]: value } : rest);
+        },
+        { placeholder, cardKey: key },
+      );
+    const editor = () =>
+      this._cardEditorsReady
         ? html`<hui-card-element-editor
             .hass=${this.hass}
             .lovelace=${this._lovelace()}
-            .value=${this._innerCard(card)}
-            data-card-idx=${String(idx)}
-            @config-changed=${this._onCustomCardEditorChanged}
+            .value=${this._innerCard(own)}
+            @config-changed=${(e) => this._onCustomCardEditorChanged(idx, e)}
           ></hui-card-element-editor>`
-        : html`<ha-form
-            .hass=${this.hass}
-            .data=${{ _card: card }}
-            .schema=${[{ name: "_card", selector: { object: {} } }]}
-            data-card-idx=${String(idx)}
-            .computeLabel=${() => ""}
-            @value-changed=${this._onCustomCardFormValueChanged}
-          ></ha-form>`}`;
+        : this._form([{ name: "_card", selector: { object: {} } }], {
+            data: { _card: card },
+            label: () => "",
+            change: (value) => this._updateCardAt(idx, value._card || {}),
+          });
+    const expanded = this._expandedCard === idx;
     return this._renderListRow({
       idx,
       total,
       expanded,
-      title,
-      body,
-      onToggle: () => this._toggleCardExpanded(idx),
-      onMoveUp: () => this._moveCard(idx, -1),
-      onMoveDown: () => this._moveCard(idx, 1),
+      title: own.type ? String(own.type).replace(/^custom:/, "") : "card",
+      body: expanded
+        ? html`<div class="card-size-row">
+              ${size("Width", "custom_width", "140px")} ${size("Height", "custom_height", "110px")}
+            </div>
+            ${editor()}`
+        : "",
+      onToggle: () => (this._expandedCard = expanded ? null : idx),
       onRemove: () => this._removeCard(idx),
+      onMove: (delta) => this._moveCard(idx, delta),
     });
-  }
-  _toggleCardExpanded(idx) {
-    this._expandedCard = this._expandedCard === idx ? null : idx;
   }
   _moveCard(idx, delta) {
     const cards = this._getCustomCards();
-    const target = idx + delta;
-    if (target < 0 || target >= cards.length) return;
-    [cards[idx], cards[target]] = [cards[target], cards[idx]];
-    if (this._expandedCard === idx) this._expandedCard = target;
-    else if (this._expandedCard === target) this._expandedCard = idx;
-    this._updateField("custom_cards", cards);
+    if (this._moveEntry(cards, idx, delta, "_expandedCard")) this._updateField("custom_cards", cards);
   }
   _removeCard(idx) {
     const cards = this._getCustomCards();
-    cards.splice(idx, 1);
-    if (this._expandedCard === idx) this._expandedCard = null;
-    else if (
-      typeof this._expandedCard === "number" &&
-      this._expandedCard > idx
-    ) {
-      this._expandedCard = this._expandedCard - 1;
-    }
-    this._updateField("custom_cards", cards);
+    this._removeEntry(cards, idx, "_expandedCard");
+    this._patch({ custom_cards: cards });
   }
-  _updateCardAt(idx, newCard) {
-    const cards = this._getCustomCards();
-    cards[idx] = newCard;
-    this._updateField("custom_cards", cards);
+  _updateCardAt(idx, card) {
+    this._updateField("custom_cards", this._getCustomCards().map((old, i) => (i === idx ? card : old)));
   }
   _addBlankCard = () => {
-    if (this._cardEditorsReady) {
-      this._cardPickerOpen = !this._cardPickerOpen;
-      this._foundLovelace = null;
-      this.requestUpdate();
+    // Without Home Assistant's card picker a simple card to fill in.
+    if (!this._cardEditorsReady) {
+      this._appendCard({ type: "entity", entity: "", custom_width: "100%" });
       return;
     }
-    const cards = [
-      ...this._getCustomCards(),
-      { type: "entity", entity: "", custom_width: "100%" },
-    ];
-    this._expandedCard = cards.length - 1;
-    this._updateField("custom_cards", cards);
+    this._cardPickerOpen = !this._cardPickerOpen;
+    this._foundLovelace = null;
+    this.requestUpdate();
   };
+  // "Label — Room [attribute]", or "Home · Daily tomorrow [temperature]".
   _chipTitle(chip) {
-    const name = ((chip && chip.name) || "").toString().trim(),
-      entity = ((chip && chip.entity) || "").toString().trim();
-    const attribute = ((chip && chip.attribute) || "").toString().trim();
-    if (!entity)
-      return name ? `${name} — ${t("(no entity)")}` : t("(choose an entity)");
-    const st = this.hass && this.hass.states && this.hass.states[entity],
-      friendly = st && st.attributes && st.attributes.friendly_name;
-    const label = friendly || entity;
-    if (chip.forecast) {
-      const type = chip.forecast === "hourly" ? t("Hourly") : t("Daily"),
-        offset = parseInt(chip.forecast_offset, 10) || 0;
-      const offsetLabel =
-        chip.forecast === "hourly"
-          ? offset === 0
-            ? t("now")
-            : `+${offset}h`
-          : offset === 0
-            ? t("today")
-            : offset === 1
-              ? t("tomorrow")
-              : `+${offset}d`;
-      const attrLabel = attribute || "condition";
-      const base = `${label} · ${type} ${offsetLabel} [${attrLabel}]`;
-      return name ? `${name} — ${base}` : base;
-    }
-    const withAttr = attribute ? `${label} [${attribute}]` : label;
-    return name ? `${name} — ${withAttr}` : withAttr;
+    const { name, entity, attribute, forecast } = chip || {};
+    const label = trimmed(name);
+    const id = trimmed(entity);
+    if (!id) return label || t("(choose an entity)");
+    const what = trimmed(attribute) || (forecast ? "condition" : "");
+    const reading = what ? this._readingName(id, what, forecast) : attributesOf(this.hass, id).friendly_name || id;
+    return `${label || reading}${forecast ? ` · ${forecastWhen(chip)}` : ""}`;
+  }
+  // The second line: where the value comes from, and the value.
+  _chipSource(chip) {
+    const id = trimmed(chip && chip.entity);
+    if (!id) return trimmed(chip && chip.name) ? t("(no entity)") : "";
+    const entity = attributesOf(this.hass, id).friendly_name || id;
+    const parts = [entity === this._chipTitle(chip) ? "" : entity, this._chipValuePreview(chip)];
+    return parts.filter(Boolean).join(" · ");
+  }
+  // What a value is called in the language of the user.
+  _readingName(id, attribute, forecast) {
+    const known = forecast && FC_ATTRIBUTES.find(({ value }) => value === attribute);
+    if (known) return t(known.label);
+    const { states = {}, formatEntityAttributeName: nameOf } = this.hass || {};
+    return (states[id] && typeof nameOf === "function" && nameOf(states[id], attribute)) || attribute;
   }
   // The live value shown under the chip title in the list.
   _chipValuePreview(chip) {
@@ -4327,299 +2037,96 @@ class AtmosphericWeatherCardEditor extends LitElement {
     if (chip.forecast) return t("Forecast");
     const st = this.hass && this.hass.states && this.hass.states[chip.entity];
     if (!st) return t("Entity not found");
-    if (chip.attribute) {
-      const v = st.attributes ? st.attributes[chip.attribute] : undefined;
-      return v === undefined || v === null || typeof v === "object"
-        ? ""
-        : String(v);
-    }
-    const unit = (st.attributes && st.attributes.unit_of_measurement) || "";
-    return unit ? `${st.state} ${unit}` : String(st.state);
+    const { attribute } = chip;
+    const raw = attribute ? (st.attributes || {})[attribute] : st.state;
+    if (raw === undefined || raw === null || typeof raw === "object") return "";
+    // Written the way Home Assistant writes it, as on the card.
+    const { formatEntityState: stateText, formatEntityAttributeValue: attributeText } = this.hass;
+    if (attribute) return String(typeof attributeText === "function" ? attributeText(st, attribute) : raw);
+    if (typeof stateText === "function") return String(stateText(st));
+    return [raw, (st.attributes || {}).unit_of_measurement].filter(Boolean).join(" ");
   }
+  // What a chip without a choice of its own takes over from its area.
+  _inheritedLook(chip) {
+    const cfg = chipArea(chip) === 2 ? areaTwoConfig(this._formData) : this._formData;
+    return {
+      background: cfg.chip_area_background === true,
+      icon_background: cfg.chip_icon_background === true,
+      style: trimmed(cfg.chip_style || "inline").toLowerCase(),
+      align: trimmed(cfg.chip_area_align || "start").toLowerCase(),
+    };
+  }
+  // A chip as it is saved, without what has no effect on it.
   _cleanChip(chip) {
     const out = { ...chip };
-    if (!out.entity) {
-      delete out.attribute;
-      delete out.forecast;
-      delete out.forecast_offset;
-    }
-    if (!out.forecast) {
-      delete out.forecast_offset;
-      delete out.forecast_precision;
-    }
-    if (out.forecast_offset === 0) delete out.forecast_offset;
+    const drop = (...keys) => keys.forEach((key) => delete out[key]);
+    const dropAll = (prefix) => drop(...Object.keys(out).filter((key) => key.startsWith(prefix)));
+    if (!out.entity) drop("attribute", "forecast");
+    if (!out.forecast) dropAll("forecast_");
+    if (!out.forecast_offset) drop("forecast_offset");
     // Only the second area is written; a freely placed chip sits in none.
-    if (Number(out.area) !== 2 || String(out.position || "").toLowerCase() === "custom") delete out.area;
-    // Degrees is the default. Drop the format when the chip no longer shows a
-    // wind direction, but keep it while a sensor's state is not loaded yet.
-    const bearingKnown =
-      !!out.attribute ||
-      !out.entity ||
-      !!(this.hass && this.hass.states && this.hass.states[out.entity]);
-    if (
-      out.bearing_format === "degrees" ||
-      (bearingKnown && !isBearingChip(out, this.hass))
-    )
-      delete out.bearing_format;
-    if (bearingKnown && !isBearingChip(out, this.hass)) {
-      delete out.bearing_icon;
-      delete out.bearing_speed;
-    }
+    if (Number(out.area) !== 2 || trimmed(out.position).toLowerCase() === "custom") drop("area");
+    // The wind direction options go when the chip no longer shows one, but
+    // stay while a sensor's state is not loaded yet. Degrees is the default.
+    const isLoaded = !out.entity || !!out.attribute || !!(this.hass && this.hass.states && this.hass.states[out.entity]);
+    if (isLoaded && !isBearingChip(out, this.hass)) dropAll("bearing_");
+    if (out.bearing_format === "degrees") drop("bearing_format");
     // The speed comes from the weather entity next to wind_bearing.
-    if (out.attribute !== "wind_bearing") delete out.bearing_speed;
-    if (!out.sub_value_entity && !out.sub_value_attribute) {
-      delete out.sub_value_format;
-      delete out.sub_value_position;
-      delete out.sub_value_size;
-      delete out.sub_value_weight;
-      delete out.hide_sub_value;
-    }
-    if (out.type !== "ring" && out.type !== "bar") {
-      delete out.gauge_entity;
-      delete out.gauge_attribute;
-    }
-    if (out.type !== "ring") {
-      delete out.ring_min;
-      delete out.ring_max;
-      delete out.ring_color;
-      delete out.ring_width;
-      delete out.ring_gap;
-      delete out.ring_thresholds;
-      delete out.ring_threshold_mode;
-    }
-    if (out.type !== "bar") {
-      delete out.bar_min;
-      delete out.bar_max;
-      delete out.bar_color;
-      delete out.bar_height;
-      delete out.bar_gap;
-      delete out.bar_thresholds;
-      delete out.bar_threshold_mode;
-    }
-    for (const k of Object.keys(out)) {
-      const v = out[k];
-      if (k === "unit_format" || k === "ring_min" || k === "bar_min") {
-        if (v === null || v === undefined) delete out[k];
-        continue;
-      }
-      if (k === "background" && v === false) continue;
-      if (k === "icon_background" && v === false) continue;
-      if (v === "" || v === null || v === undefined || v === false)
-        delete out[k];
+    if (out.attribute !== "wind_bearing") drop("bearing_speed");
+    if (!out.sub_value_entity && !out.sub_value_attribute)
+      drop("sub_value_format", "sub_value_position", "sub_value_size", "sub_value_weight", "hide_sub_value");
+    if (out.type !== "ring") dropAll("ring_");
+    if (out.type !== "bar") dropAll("bar_");
+    if (out.type !== "ring" && out.type !== "bar") dropAll("gauge_");
+    // Empty values and switches that are off go. Some mean something, though:
+    // no unit, a scale without a start, and a background switched off here
+    // while the chip area has one.
+    const keeps = { "": ["unit_format", "ring_min", "bar_min"], false: ["background", "icon_background"] };
+    for (const [key, value] of Object.entries(out)) {
+      const isEmpty = value === undefined || value === null;
+      const isOff = value === "" || value === false;
+      if (isEmpty || (isOff && !keeps[value].includes(key))) delete out[key];
     }
     return out;
   }
-  _updateChipAt(idx, newChip) {
-    const list = this._getChips().map((c, i) =>
-      i === idx ? this._cleanChip(newChip) : c,
-    );
-    this._commitChips(list);
+  _updateChipAt(idx, chip) {
+    this._commitChips(this._getChips().map((old, i) => (i === idx ? this._cleanChip(chip) : old)));
   }
   _addChip = () => {
-    const list = this._getChips();
-    const next = [...list, {}];
-    this._expandedChip = next.length - 1;
-    this._commitChips(next);
+    const chips = [...this._getChips(), {}];
+    this._expandedChip = chips.length - 1;
+    this._commitChips(chips);
   };
   _moveChip(idx, delta) {
-    const list = [...this._getChips()],
-      target = idx + delta;
-    if (target < 0 || target >= list.length) return;
-    [list[idx], list[target]] = [list[target], list[idx]];
-    if (this._expandedChip === idx) this._expandedChip = target;
-    else if (this._expandedChip === target) this._expandedChip = idx;
-    this._commitChips(list);
+    const chips = [...this._getChips()];
+    if (!this._moveEntry(chips, idx, delta, "_expandedChip")) return;
+    // The open tab goes along with its chip.
+    for (const open of [this._chipTabs, this._chipFolds])
+      [open[idx], open[idx + delta]] = [open[idx + delta], open[idx]];
+    this._commitChips(chips);
   }
   _removeChip(idx) {
-    const list = [...this._getChips()];
-    list.splice(idx, 1);
-    delete this[`_acc_open_${idx}`];
-    delete this[`_text_acc_${idx}`];
-    for (let i = idx; i < list.length; i++) {
-      this[`_acc_open_${i}`] = this[`_acc_open_${i + 1}`] || null;
-      this[`_text_acc_${i}`] = this[`_text_acc_${i + 1}`] || null;
-    }
-    delete this[`_acc_open_${list.length}`];
-    delete this[`_text_acc_${list.length}`];
-    if (this._expandedChip === idx) this._expandedChip = null;
-    else if (
-      typeof this._expandedChip === "number" &&
-      this._expandedChip > idx
-    ) {
-      this._expandedChip = this._expandedChip - 1;
-    }
-    this._commitChips(list);
+    const chips = [...this._getChips()];
+    this._removeEntry(chips, idx, "_expandedChip");
+    for (const open of [this._chipTabs, this._chipFolds]) open.splice(idx, 1);
+    this._commitChips(chips);
   }
   _duplicateChip(idx) {
-    const list = [...this._getChips()];
-    list.splice(idx + 1, 0, { ...list[idx] });
+    const chips = [...this._getChips()];
+    chips.splice(idx + 1, 0, { ...chips[idx] });
+    for (const open of [this._chipTabs, this._chipFolds]) open.splice(idx + 1, 0, open[idx]);
     this._expandedChip = idx + 1;
-    this._commitChips(list);
+    this._commitChips(chips);
   }
-  _toggleChipExpanded(idx) {
-    this._expandedChip = this._expandedChip === idx ? null : idx;
-  }
-  _getChipByIndex(idx) {
-    const i = Number(idx);
-    if (this._badIdx(i)) return null;
-    const list = this._getChips();
-    return list[i] && typeof list[i] === "object" ? list[i] : null;
-  }
-  _badIdx(n) {
-    return !Number.isInteger(n) || n < 0;
-  }
-  _onChipAccordionToggle(e) {
-    const idx = Number(this._ds(e, "chipIdx") || NaN);
-    const key = this._ds(e, "accKey");
-    const kind = this._ds(e, "accKind") || "main";
-    if (this._badIdx(idx) || !key) return;
-    const prop = kind === "text" ? `_text_acc_${idx}` : `_acc_open_${idx}`;
-    if (kind === "main") this[prop] = key;
-    else this[prop] = this[prop] === key ? null : key;
-    this.requestUpdate();
-  }
-  _onChipTypeModeSelect(e) {
-    const idx = Number(this._ds(e, "chipIdx") || NaN);
-    const mode = this._ds(e, "mode");
-    if (this._badIdx(idx) || !mode) return;
-    const chip = this._getChipByIndex(idx);
-    if (!chip) return;
-    if (mode === "sensor") {
-      const n = { ...chip };
-      delete n.forecast;
-      delete n.forecast_offset;
-      delete n.forecast_precision;
-      this._updateChipAt(idx, n);
-      return;
-    }
-    if (mode === "forecast") {
-      const cur = (chip.entity || "").toString().trim();
-      const cardWeatherEntity =
-        (this._config && this._config.weather_entity) || "";
-      const ent =
-        cur && cur.startsWith("weather.") ? cur : cardWeatherEntity || cur;
-      const n = {
-        ...chip,
-        forecast: "daily",
-        attribute: "temperature",
-        forecast_offset: 1,
-      };
-      if (ent) n.entity = ent;
-      this._updateChipAt(idx, n);
-    }
-  }
-  _onChipForecastTypeSelect(e) {
-    const idx = Number(this._ds(e, "chipIdx") || NaN);
-    const forecast = this._ds(e, "forecastType");
-    if (this._badIdx(idx) || !forecast) return;
-    const chip = this._getChipByIndex(idx);
-    if (!chip) return;
-    this._updateChipAt(idx, {
-      ...chip,
-      forecast,
-      forecast_offset: 0,
-    });
-  }
-  _onChipAnchorSelect(e) {
-    const idx = Number(this._ds(e, "chipIdx") || NaN);
-    const anchor = this._ds(e, "anchor");
-    if (this._badIdx(idx) || !anchor) return;
-    const chip = this._getChipByIndex(idx);
-    if (!chip) return;
-    this._updateChipAt(idx, { ...chip, position_anchor: anchor });
-  }
-  _onChipToggleChange(e) {
-    const idx = Number(this._ds(e, "chipIdx") || NaN);
-    const key = this._ds(e, "key");
-    const mode = this._ds(e, "mode") || TOGGLE_MODE.TRUE_DELETE;
-    if (this._badIdx(idx) || !key) return;
-    const chip = this._getChipByIndex(idx);
-    if (!chip) return;
-    const next = { ...chip };
-    const checked = e.target && e.target.checked === true;
-    if (mode === TOGGLE_MODE.TRUE_DELETE) {
-      if (checked) next[key] = true;
-      else delete next[key];
-    } else if (mode === TOGGLE_MODE.FALSE_DELETE) {
-      if (!checked) next[key] = false;
-      else delete next[key];
-    } else if (mode === TOGGLE_MODE.TRUE_FALSE_IF_DEFINED) {
-      if (checked) next[key] = true;
-      else {
-        if (chip[key] !== undefined) next[key] = false;
-        else delete next[key];
-      }
-    }
-    this._updateChipAt(idx, next);
-  }
-  _onChipActionClick(e) {
-    const idx = Number(this._ds(e, "chipIdx") || NaN);
-    const action = this._ds(e, "action");
-    if (this._badIdx(idx) || !action) return;
-    const chip = this._getChipByIndex(idx);
-    if (!chip) return;
-    const next = { ...chip };
-    if (action === "remove-icon") {
-      delete next.icon;
-    } else if (action === "set-weather-icon") {
-      next.icon = "weather";
-    } else if (action === "clear-icon-path") {
-      delete next.icon_path;
-    } else if (action === "reset-styles") {
-      for (const k of CHIP_STYLE_OVERRIDE_KEYS) delete next[k];
-    } else {
-      return;
-    }
-    this._updateChipAt(idx, next);
-  }
-  _onChipSegmentedSelect(e) {
-    const idx = Number(this._ds(e, "chipIdx") || NaN);
-    const key = this._ds(e, "key");
-    const mode = this._ds(e, "mode") || "set";
-    const valueType = this._ds(e, "valueType") || "string";
-    const raw = this._ds(e, "value");
-    if (this._badIdx(idx) || !key) return;
-    const chip = this._getChipByIndex(idx);
-    if (!chip) return;
-    const next = { ...chip };
-    let value = raw;
-    if (valueType === "number") {
-      const n = Number(raw);
-      if (!Number.isFinite(n)) return;
-      value = n;
-    } else if (valueType === "boolean") {
-      value = raw === "true";
-    }
-    if (mode === SEGMENT_MODE.SET_OR_DELETE_EMPTY) {
-      if (value === "") delete next[key];
-      else next[key] = value;
-    } else if (mode === SEGMENT_MODE.TOGGLE_DELETE_IF_SAME) {
-      if (chip[key] === value) delete next[key];
-      else next[key] = value;
-    } else if (mode === SEGMENT_MODE.BESIDE_OR_DELETE) {
-      if (value === "beside") next[key] = "beside";
-      else delete next[key];
-    } else if (mode === SEGMENT_MODE.SOLID_OR_DELETE) {
-      if (value === "solid") delete next[key];
-      else next[key] = value;
-    } else {
-      next[key] = value;
-    }
-    this._updateChipAt(idx, next);
-  }
-  _commitChips(list) {
-    if (!Array.isArray(list) || list.length === 0) {
-      this._patch({}, { strip: ["chips"] });
-      return;
-    }
-    this._patch({ chips: list });
+  _commitChips(chips) {
+    this._updateField("chips", chips.length ? chips : undefined);
   }
   // A chip whose value is a point in time, like the next sunrise.
-  _chipShowsTimestamp(chip) {
-    const st = this.hass && this.hass.states && this.hass.states[chip.entity];
-    if (!st) return false;
-    const raw = chip.attribute ? (st.attributes || {})[chip.attribute] : st.state;
-    return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw);
+  // A chip whose value is a point in time, like the next sunrise.
+  _chipShowsTimestamp({ entity, attribute }) {
+    const { state, attributes = {} } = (this.hass && this.hass.states && this.hass.states[entity]) || {};
+    const value = attribute ? attributes[attribute] : state;
+    return typeof value === "string" && /^\d{4}(-\d\d){2}T\d\d:\d\d/.test(value);
   }
   _chipLabel = (schema) => {
     if (!schema || !schema.name) return "";
@@ -4674,10 +2181,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
                   selector: {
                     select: {
                       mode: "box",
-                      options: tOpts([
-                        { value: "is", label: "Is" },
-                        { value: "not", label: "Is not" },
-                      ]),
+                      options: tOpts(asOptions({ is: "Is", not: "Is not" })),
                     },
                   },
                 },
@@ -4820,2026 +2324,560 @@ class AtmosphericWeatherCardEditor extends LitElement {
       update(n);
     };
     const shown = checkConditions(list, this.hass);
-    return html`<div class="chip-nudge info">
-        <ha-icon icon="mdi:eye-outline" style="--mdc-icon-size:14px;flex-shrink:0"></ha-icon>
-        ${t("Show this chip only when all conditions are met.")}
-      </div>
-      ${list.length
-        ? html`<div class="vis-status ${shown ? "on" : "off"}">
-            <ha-icon icon=${shown ? "mdi:eye" : "mdi:eye-off"}></ha-icon>
-            <span>${shown ? t("Shown right now") : t("Hidden right now")}</span>
-          </div>`
-        : ""}
-      ${list.map((c, i) => {
-        const cond = c && typeof c === "object" ? c : {};
-        const group = ["and", "or", "not"].includes(cond.condition);
-        return html`<div class="vis-cond">
-          <div class="vis-cond-head">
-            <span>${group ? t("Group of conditions") : t("Visibility condition")} ${i + 1}</span>
-            <button
-              type="button"
-              class="clear-btn"
-              title=${t("Remove")}
-              @click=${() => write(list.filter((_, j) => j !== i))}
-            >
-              <ha-icon icon="mdi:delete-outline"></ha-icon>
-            </button>
-          </div>
-          ${group
-            ? html`<div class="chip-nudge info">
-                ${t("This group (and, or, not) can be changed in the YAML editor.")}
-              </div>`
-            : html`<ha-form
-                .hass=${this.hass}
-                .data=${this._visFormData(cond)}
-                .schema=${this._visSchema(cond)}
-                .computeLabel=${(s) => (s && s.name ? t(VIS_LABELS[s.name] || s.name) : "")}
-                .computeHelper=${(s) =>
-                  s && s.name === "media_query"
-                    ? t("Filled in from the sizes above, or write your own CSS media query.")
-                    : s && s.name === "state"
-                      ? t("Pick one or more states, or type any value.")
-                      : undefined}
-                @value-changed=${(e) => {
-                  e.stopPropagation();
-                  const v = (e.detail && e.detail.value) || {};
-                  write(list.map((x, j) => (j === i ? this._visFromForm(cond, v) : x)));
-                }}
-              ></ha-form>`}
-        </div>`;
-      })}
-      <button
-        type="button"
-        class="add-card-btn"
-        @click=${() => {
-          // A new condition starts on the chip's own entity.
-          const c = { condition: "state" };
-          if (chip.entity && !chip.forecast) c.entity = chip.entity;
-          write([...list, c]);
-        }}
-      >
-        <ha-icon icon="mdi:plus"></ha-icon>
-        <span>${t("Add condition")}</span>
-      </button>`;
+    const helpers = {
+      media_query: "Filled in from the sizes above, or write your own CSS media query.",
+      state: "Pick one or more states, or type any value.",
+    };
+    const form = (cond, i) =>
+      this._form(this._visSchema(cond), {
+        data: this._visFormData(cond),
+        label: ({ name } = {}) => (name ? t(VIS_LABELS[name] || name) : ""),
+        helper: ({ name } = {}) => (helpers[name] ? t(helpers[name]) : undefined),
+        change: (values) => write(list.with(i, this._visFromForm(cond, values))),
+      });
+    const row = (raw, i) => {
+      const cond = raw && typeof raw === "object" ? raw : {};
+      const isGroup = ["and", "or", "not"].includes(cond.condition);
+      const title = html`<span>${isGroup ? t("Group of conditions") : t("Visibility condition")} ${i + 1}</span>`;
+      const remove = () => write(list.toSpliced(i, 1));
+      return box(
+        "vis-cond",
+        box("vis-cond-head", title, iconButton("Remove", "mdi:delete-outline", remove, { className: "clear-btn" })),
+        isGroup ? box("chip-nudge info", t("This group (and, or, not) can be changed in the YAML editor.")) : form(cond, i),
+      );
+    };
+    // A new condition starts on the chip's own entity.
+    const start = { condition: "state", ...(chip.entity && !chip.forecast ? { entity: chip.entity } : {}) };
+    return html`${note("info", "mdi:eye-outline", t("Show this chip only when all conditions are met."))}
+    ${list.length
+      ? box(
+          `vis-status ${shown ? "on" : "off"}`,
+          haIcon(shown ? "mdi:eye" : "mdi:eye-off"),
+          caption("", shown ? "Shown right now" : "Hidden right now"),
+        )
+      : ""}
+    ${list.map(row)} ${addButton("Add condition", () => write([...list, start]))}`;
   }
   _renderChipRow(chip, idx, total) {
     const expanded = this._expandedChip === idx;
-    const isFree = (chip.position || "").toString().toLowerCase() === "custom";
-    const isFc = !!chip.forecast;
-    const chipType = chip.type || "";
+    const isFree = trimmed(chip.position).toLowerCase() === "custom";
     const area = chipArea(chip);
-    const posBadge = isFree
-      ? html`<span class="chip-badge-free"
-          ><ha-icon icon="mdi:cursor-move"></ha-icon
-        ></span>`
-      : this._hasAreaTwo()
-        ? html`<span class="chip-badge-row chip-badge-area a${area}" title=${t("Chip area {n}", { n: area })}
-            >${area}</span
-          >`
-        : html`<span class="chip-badge-row"
-            ><ha-icon icon="mdi:view-grid-outline"></ha-icon
-          ></span>`;
-    const badge = posBadge;
-    if (!expanded) {
-      return this._renderListRow({
-        idx,
-        total,
-        expanded,
-        body: "",
-        badge,
-        title: this._chipTitle(chip),
-        subtitle: this._chipValuePreview(chip),
-        onToggle: () => this._toggleChipExpanded(idx),
-        onMoveUp: () => this._moveChip(idx, -1),
-        onMoveDown: () => this._moveChip(idx, 1),
-        onDuplicate: () => this._duplicateChip(idx),
-        onRemove: () => this._removeChip(idx),
-      });
-    }
-    const hasEntity = !!(chip.entity || "").toString().trim(),
-      entityId = (chip.entity || "").toString().trim();
-    const nameSensorId = (chip.name_sensor || "").toString().trim();
-    const fcEntityMissing =
-      isFc && entityId && !entityId.startsWith("weather.");
-    const accOpen = this[`_acc_open_${idx}`] || null;
-    const update = (next) => this._updateChipAt(idx, next);
-    const chipForm = (schema) =>
-      html`<ha-form
-        .hass=${this.hass}
-        .data=${chip}
-        .schema=${schema}
-        .computeLabel=${this._chipLabel}
-        .computeHelper=${this._chipHelper}
-        @value-changed=${(e) => {
-          e.stopPropagation();
-          update((e.detail && e.detail.value) || {});
-        }}
-      ></ha-form>`;
-    const entityResetForm = (entityKey, attrKey, selector) =>
-      html`<ha-form
-        .hass=${this.hass}
-        .data=${chip}
-        .schema=${[{ name: entityKey, selector }]}
-        .computeLabel=${this._chipLabel}
-        .computeHelper=${this._chipHelper}
-        @value-changed=${(e) => {
-          e.stopPropagation();
-          const value = (e.detail && e.detail.value) || {};
-          const next = { ...value };
-          if (next[entityKey] !== chip[entityKey]) delete next[attrKey];
-          update(next);
-        }}
-      ></ha-form>`;
-    const cssField = (key, label, placeholder) =>
-      html`<div class="css-field">
-        <span class="css-field-label">${t(label)}</span>
-        <input
-          type="text"
-          placeholder=${t(placeholder)}
-          .value=${chip[key] !== undefined ? String(chip[key]) : ""}
-          @change=${(e) => {
-            const v = e.target.value;
-            const next = { ...chip };
-            if (key === "unit_format" || key === "sub_value_format") {
-              next[key] = v;
-            } else if (v.trim()) next[key] = v.trim();
-            else delete next[key];
-            update(next);
-          }}
-        />
-      </div>`;
-    /* ── Data source (always visible) ── */
-    const typePicker = html`<div class="chip-type-picker">
-      <button
-        type="button"
-        class="chip-type-btn ${!isFc ? "active" : ""}"
-        data-chip-idx=${idx}
-        data-mode="sensor"
-        @click=${this._onChipTypeModeSelect}
-      >
-        <ha-icon
-          class="chip-type-icon ${!isFc ? "active-icon" : ""}"
-          icon="mdi:gauge"
-        ></ha-icon>
-        <div class="chip-type-text">
-          <span class="chip-type-name">${t("Sensor")}</span
-          ><span class="chip-type-desc">${t("Live entity value")}</span>
-        </div>
-      </button>
-      <button
-        type="button"
-        class="chip-type-btn ${isFc ? "active" : ""}"
-        data-chip-idx=${idx}
-        data-mode="forecast"
-        @click=${this._onChipTypeModeSelect}
-      >
-        <ha-icon
-          class="chip-type-icon ${isFc ? "active-icon" : ""}"
-          icon="mdi:calendar-clock"
-        ></ha-icon>
-        <div class="chip-type-text">
-          <span class="chip-type-name">${t("Forecast")}</span
-          ><span class="chip-type-desc">${t("Weather forecast")}</span>
-        </div>
-      </button>
-    </div>`;
-    const entitySection = isFc
-      ? chipForm([
-          { name: "entity", selector: { entity: { domain: "weather" } } },
-        ])
-      : html`${entityResetForm("entity", "attribute", { entity: {} })}
-        ${entityId
-          ? chipForm([
-              {
-                name: "attribute",
-                selector: { attribute: { entity_id: entityId } },
-              },
-            ])
-          : ""}`;
-    const emptyNudge = !hasEntity
-      ? html`<div class="chip-nudge info">
-          <ha-icon
-            icon="mdi:information-outline"
-            style="--mdc-icon-size:14px;flex-shrink:0"
-          ></ha-icon>
-          ${t("Pick an entity for this chip.")}
-        </div>`
-      : "";
-    const fcWarning = fcEntityMissing
-      ? html`<div class="chip-nudge warning">
-          <ha-icon
-            icon="mdi:alert-circle-outline"
-            style="--mdc-icon-size:14px;flex-shrink:0"
-          ></ha-icon>
-          ${t("Forecast requires a weather entity.")}
-        </div>`
-      : "";
-    const fcAttr = chip.attribute || "condition";
-    const fcOff = parseInt(chip.forecast_offset, 10) || 0;
-    /* ── Icon accordion ── */
-    const isWeatherIcon =
-      (chip.icon || "").toString().trim().toLowerCase() === "weather";
-    const iconSection = html`<div class="toggle-group">
-        <label class="toggle-row">
-          <span>${t("Hide icon")}</span>
-          <ha-switch
-            data-chip-idx=${idx}
-            data-key="hide_icon"
-            data-mode=${TOGGLE_MODE.TRUE_DELETE}
-            .checked=${chip.hide_icon === true}
-            @change=${this._onChipToggleChange}
-          ></ha-switch
-        ></label>
-      </div>
-      ${!chip.hide_icon
-        ? html`${isWeatherIcon
-              ? html`<div class="weather-icon-active">
-                  <ha-icon
-                    icon="mdi:weather-partly-cloudy"
-                    style="--mdc-icon-size:20px;color:var(--primary-color)"
-                  ></ha-icon>
-                  <div class="weather-icon-active-text">
-                    <span>${t("Weather icon")}</span>
-                    <span class="weather-icon-active-sub"
-                      >${isFc ? t("Matches forecast") : t("Matches weather")}</span
-                    >
-                  </div>
-                  <button
-                    type="button"
-                    class="icon-weather-btn"
-                    data-chip-idx=${idx}
-                    data-action="remove-icon"
-                    @click=${this._onChipActionClick}
-                  >
-                    ${t("Remove")}
-                  </button>
-                </div>`
-              : html`<div class="icon-combo">
-                  <ha-form
-                    style="flex:1;min-width:0"
-                    .hass=${this.hass}
-                    .data=${{ icon: chip.icon || "" }}
-                    .schema=${[{ name: "icon", selector: { icon: {} } }]}
-                    .computeLabel=${() => ""}
-                    @value-changed=${(e) => {
-                      e.stopPropagation();
-                      update({
-                        ...chip,
-                        icon:
-                          (e.detail && e.detail.value && e.detail.value.icon) ||
-                          "",
-                      });
-                    }}
-                  ></ha-form>
-                  <button
-                    type="button"
-                    class="icon-weather-btn"
-                    title=${t("Use dynamic weather icon")}
-                    data-chip-idx=${idx}
-                    data-action="set-weather-icon"
-                    @click=${this._onChipActionClick}
-                  >
-                    <ha-icon
-                      icon="mdi:weather-partly-cloudy"
-                      style="--mdc-icon-size:18px"
-                    ></ha-icon>
-                  </button>
-                </div>`}
-            <div class="clearable-field">
-              ${chipForm([{ name: "icon_path", selector: { text: {} } }])}
-              ${chip.icon_path
-                ? html`<button
-                    type="button"
-                    class="clear-btn"
-                    title=${t("Clear")}
-                    data-chip-idx=${idx}
-                    data-action="clear-icon-path"
-                    @click=${this._onChipActionClick}
-                  >
-                    <ha-icon icon="mdi:close"></ha-icon>
-                  </button>`
-                : ""}
-            </div>
-            <div class="css-field-row cols-2">
-              ${cssField("icon_size", "Size", "auto")}
-              ${cssField("icon_padding", "Padding", "auto")}
-            </div>
-            <div class="toggle-group">
-              <label class="toggle-row">
-                <span>${t("Icon background")}</span>
-                <ha-switch
-                  data-chip-idx=${idx}
-                  data-key="icon_background"
-                  data-mode=${TOGGLE_MODE.TRUE_FALSE_IF_DEFINED}
-                  .checked=${chip.icon_background === true}
-                  @change=${this._onChipToggleChange}
-                ></ha-switch
-              ></label>
-            </div>
-            ${chip.icon_background === true
-              ? this._renderColorPicker(
-                  "Icon background color",
-                  chip.icon_background_color || "",
-                  (h, o) => {
-                    const next = { ...chip };
-                    if (!h) delete next.icon_background_color;
-                    else
-                      next.icon_background_color = this._serializeColor(h, o);
-                    update(next);
-                  },
-                )
-              : ""}`
-        : ""}`;
-    /* ── Text accordion ── */
-    const isValueMarquee = (chip.overflow || "").toLowerCase() === "marquee";
-    const isLabelMarquee =
-      (chip.label_overflow || "").toLowerCase() === "marquee";
-    const hasSubValue = !!(chip.sub_value_entity || chip.sub_value_attribute);
-    const subEntityId = (chip.sub_value_entity || "").toString().trim();
-    const textAccOpen = this[`_text_acc_${idx}`] || null;
-    const textAcc = (tKey, title, content) => {
-      const isOpen = textAccOpen === tKey;
-      return html`<div class="chip-accordion">
-        <div
-          class="chip-accordion-head ${isOpen ? "open" : ""}"
-          data-chip-idx=${idx}
-          data-acc-kind="text"
-          data-acc-key=${tKey}
-          @click=${this._onChipAccordionToggle}
-        >
-          <span class="chip-accordion-title">${t(title)}</span>
-          <ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>
-        </div>
-        ${isOpen ? html`<div class="chip-accordion-body">${content}</div>` : ""}
-      </div>`;
-    };
-    const labelContent = html`<div class="toggle-group">
-        <label class="toggle-row">
-          <span>${t("Hide")}</span>
-          <ha-switch
-            data-chip-idx=${idx}
-            data-key="hide_label"
-            data-mode=${TOGGLE_MODE.TRUE_DELETE}
-            .checked=${chip.hide_label === true}
-            @change=${this._onChipToggleChange}
-          ></ha-switch
-        ></label>
-      </div>
-      ${chip.hide_label !== true
-        ? html`${chipForm([{ name: "name", selector: { text: {} } }])}
-            ${entityResetForm("name_sensor", "name_attribute", { entity: {} })}
-            ${nameSensorId
-              ? chipForm([
-                  {
-                    name: "name_attribute",
-                    selector: { attribute: { entity_id: nameSensorId } },
-                  },
-                ])
-              : isFc && !chip.name
-                ? html`<ha-form
-                    .hass=${this.hass}
-                    .data=${{ name_attribute: chip.name_attribute || "" }}
-                    .schema=${[
-                      {
-                        name: "name_attribute",
-                        selector: {
-                          select: { mode: "dropdown", options: tOpts(FC_ATTRIBUTES) },
-                        },
-                      },
-                    ]}
-                    .computeLabel=${() => t("Forecast attribute")}
-                    @value-changed=${(e) => {
-                      e.stopPropagation();
-                      const v =
-                        e.detail &&
-                        e.detail.value &&
-                        e.detail.value.name_attribute;
-                      const n = { ...chip };
-                      if (v) n.name_attribute = v;
-                      else delete n.name_attribute;
-                      update(n);
-                    }}
-                  ></ha-form>`
-                : ""}
-            ${isFc && !chip.name && !nameSensorId && !chip.name_attribute
-              ? chipForm([{ name: "date_format", selector: { text: {} } }])
-              : ""}
-            <div class="css-field-row cols-2">
-              ${cssField("label_size", "Size", "auto")}
-            </div>
-            <div
-              class="segmented segmented-compact"
-              role="radiogroup"
-              aria-label=${t("Weight")}
-            >
-              ${[
-                { value: "", label: "Normal" },
-                { value: "500", label: "Light" },
-                { value: "600", label: "Medium" },
-                { value: "700", label: "Bold" },
-              ].map(
-                (o) =>
-                  html`<button
-                    type="button"
-                    role="radio"
-                    class=${(chip.label_weight || "") === o.value
-                      ? "active"
-                      : ""}
-                    data-chip-idx=${idx}
-                    data-key="label_weight"
-                    data-mode=${SEGMENT_MODE.SET_OR_DELETE_EMPTY}
-                    data-value=${o.value}
-                    @click=${this._onChipSegmentedSelect}
-                  >
-                    ${t(o.label)}
-                  </button>`,
-              )}
-            </div>
-            ${chipForm([
-              {
-                name: "label_overflow",
-                selector: {
-                  select: { mode: "dropdown", options: tOpts(OPT.chip_overflow) },
-                },
-              },
-            ])}`
-        : ""}`;
-    const valueContent = html`<div class="toggle-group">
-        <label class="toggle-row">
-          <span>${t("Hide")}</span>
-          <ha-switch
-            data-chip-idx=${idx}
-            data-key="hide_value"
-            data-mode=${TOGGLE_MODE.TRUE_DELETE}
-            .checked=${chip.hide_value === true}
-            @change=${this._onChipToggleChange}
-          ></ha-switch
-        ></label>
-        ${!chip.hide_value &&
-        !isFc &&
-        this.hass &&
-        this.hass.states[entityId] &&
-        this.hass.states[entityId].attributes &&
-        (this.hass.states[entityId].attributes.temperature_unit ||
-          (
-            this.hass.states[entityId].attributes.unit_of_measurement || ""
-          ).match(/^°/))
-          ? html`<label class="toggle-row">
-              <span>${t("Fancy unit")}</span>
-              <ha-switch
-                data-chip-idx=${idx}
-                data-key="fancy_unit"
-                data-mode=${TOGGLE_MODE.TRUE_DELETE}
-                .checked=${chip.fancy_unit === true}
-                @change=${this._onChipToggleChange}
-              ></ha-switch
-            ></label>`
-          : ""}
-      </div>
-      ${chip.hide_value !== true
-        ? html`${isBearingChip(chip, this.hass)
-              ? html`<ha-form
-                  .hass=${this.hass}
-                  .data=${{
-                    bearing_format: chip.bearing_format || "degrees",
-                    bearing_icon: chip.bearing_icon || "icon",
-                  }}
-                  .schema=${[
-                    {
-                      name: "bearing_format",
-                      selector: {
-                        select: {
-                          mode: "dropdown",
-                          options: tOpts(OPT.bearing_format),
-                        },
-                      },
-                    },
-                    {
-                      name: "bearing_icon",
-                      selector: {
-                        select: {
-                          mode: "dropdown",
-                          options: tOpts(OPT.bearing_icon),
-                        },
-                      },
-                    },
-                  ]}
-                  .computeLabel=${this._chipLabel}
-                  @value-changed=${(e) => {
-                    e.stopPropagation();
-                    const v = (e.detail && e.detail.value) || {};
-                    const n = {
-                      ...chip,
-                      bearing_format: v.bearing_format || "degrees",
-                    };
-                    if (v.bearing_icon && v.bearing_icon !== "icon")
-                      n.bearing_icon = v.bearing_icon;
-                    else delete n.bearing_icon;
-                    update(n);
-                  }}
-                ></ha-form>
-                ${chip.attribute === "wind_bearing"
-                  ? html`<div class="toggle-group">
-                      <label class="toggle-row">
-                        <span>${t("Show wind speed")}</span>
-                        <ha-switch
-                          data-chip-idx=${idx}
-                          data-key="bearing_speed"
-                          data-mode=${TOGGLE_MODE.TRUE_DELETE}
-                          .checked=${chip.bearing_speed === true}
-                          @change=${this._onChipToggleChange}
-                        ></ha-switch>
-                      </label>
-                    </div>`
-                  : ""}`
-              : ""}
-            ${!isFc && this._chipShowsTimestamp(chip)
-              ? chipForm([{ name: "date_format", selector: { text: {} } }])
-              : chipForm([{ name: "unit_format", selector: { text: {} } }])}
-            ${!isFc && entityId
-              ? html`${(() => {
-                  const hasManualPrecision =
-                    chip.value_precision !== undefined &&
-                    chip.value_precision !== null;
-                  const prec = hasManualPrecision
-                    ? Math.min(
-                        2,
-                        Math.max(0, parseInt(chip.value_precision, 10) || 0),
-                      )
-                    : 1;
-                  const pct = Math.round((prec / 2) * 100);
-                  return html`<div class="toggle-group">
-                      <label class="toggle-row">
-                        <span>${t("Auto (Home Assistant)")}</span>
-                        <ha-switch
-                          .checked=${!hasManualPrecision}
-                          @change=${(e) => {
-                            if (e.target.checked) {
-                              const n = { ...chip };
-                              delete n.value_precision;
-                              update(n);
-                            } else {
-                              update({ ...chip, value_precision: prec });
-                            }
-                          }}
-                        ></ha-switch>
-                      </label>
-                    </div>
-                    <div class="awc-slider">
-                      <div class="awc-slider-head">
-                        <span class="awc-slider-label">${t("Decimal places")}</span>
-                        <input
-                          type="number"
-                          class="awc-slider-num"
-                          min="0"
-                          max="2"
-                          step="1"
-                          placeholder=${hasManualPrecision ? "" : t("Auto")}
-                          .value=${hasManualPrecision ? String(prec) : ""}
-                          @change=${(e) => {
-                            const raw = e.target.value.trim();
-                            if (raw === "") {
-                              const n = { ...chip };
-                              delete n.value_precision;
-                              update(n);
-                              return;
-                            }
-                            const v = Math.min(
-                              2,
-                              Math.max(0, parseInt(raw, 10) || 0),
-                            );
-                            const range = e.target
-                              .closest(".awc-slider")
-                              .querySelector(".awc-slider-range");
-                            if (range) {
-                              range.value = v;
-                              range.style.setProperty(
-                                "--awc-slider-pct",
-                                Math.round((v / 2) * 100) + "%",
-                              );
-                            }
-                            update({ ...chip, value_precision: v });
-                          }}
-                        />
-                      </div>
-                      <input
-                        type="range"
-                        class="awc-slider-range"
-                        min="0"
-                        max="2"
-                        step="1"
-                        .value=${String(prec)}
-                        style="--awc-slider-pct:${pct}%"
-                        @input=${(e) => {
-                          const v = parseInt(e.target.value, 10);
-                          const p = Math.round((v / 2) * 100);
-                          e.target.style.setProperty(
-                            "--awc-slider-pct",
-                            p + "%",
-                          );
-                          const n = e.target
-                            .closest(".awc-slider")
-                            .querySelector(".awc-slider-num");
-                          if (n) n.value = v;
-                        }}
-                        @change=${(e) =>
-                          update({
-                            ...chip,
-                            value_precision: parseInt(e.target.value, 10),
-                          })}
-                      />
-                      <div class="awc-slider-helper">
-                        ${hasManualPrecision
-                          ? t("Manual override")
-                          : t("Following Home Assistant display precision")}
-                      </div>
-                    </div>`;
-                })()}`
-              : ""}
-            <div class="css-field-row cols-2">
-              ${cssField("text_size", "Size", "auto")}
-            </div>
-            <div
-              class="segmented segmented-compact"
-              role="radiogroup"
-              aria-label=${t("Weight")}
-            >
-              ${[
-                { value: "", label: "Normal" },
-                { value: "500", label: "Light" },
-                { value: "600", label: "Medium" },
-                { value: "700", label: "Bold" },
-              ].map(
-                (o) =>
-                  html`<button
-                    type="button"
-                    role="radio"
-                    class=${(chip.value_weight || "") === o.value
-                      ? "active"
-                      : ""}
-                    data-chip-idx=${idx}
-                    data-key="value_weight"
-                    data-mode=${SEGMENT_MODE.SET_OR_DELETE_EMPTY}
-                    data-value=${o.value}
-                    @click=${this._onChipSegmentedSelect}
-                  >
-                    ${t(o.label)}
-                  </button>`,
-              )}
-            </div>
-            ${chipForm([
-              {
-                name: "overflow",
-                selector: {
-                  select: { mode: "dropdown", options: tOpts(OPT.chip_overflow) },
-                },
-              },
-            ])}`
-        : ""}`;
-    // Hide only means something once there is a second value: without one the
-    // switch flipped back at once (the editor drops hide_sub_value then).
-    const subValueContent = html`${hasSubValue
-        ? html`<div class="toggle-group">
-            <label class="toggle-row">
-              <span>${t("Hide")}</span>
-              <ha-switch
-                data-chip-idx=${idx}
-                data-key="hide_sub_value"
-                data-mode=${TOGGLE_MODE.TRUE_DELETE}
-                .checked=${chip.hide_sub_value === true}
-                @change=${this._onChipToggleChange}
-              ></ha-switch
-            ></label>
-          </div>`
-        : ""}
-      ${chip.hide_sub_value !== true
-        ? html`${entityResetForm("sub_value_entity", "sub_value_attribute", {
-            entity: {},
-          })}
-          ${subEntityId
-            ? chipForm([
-                {
-                  name: "sub_value_attribute",
-                  selector: { attribute: { entity_id: subEntityId } },
-                },
-              ])
-            : isFc
-              ? html`<ha-form
-                  .hass=${this.hass}
-                  .data=${{
-                    sub_value_attribute: chip.sub_value_attribute || "",
-                  }}
-                  .schema=${[
-                    {
-                      name: "sub_value_attribute",
-                      selector: {
-                        select: { mode: "dropdown", options: tOpts(FC_ATTRIBUTES) },
-                      },
-                    },
-                  ]}
-                  .computeLabel=${() => t("Forecast attribute")}
-                  @value-changed=${(e) => {
-                    e.stopPropagation();
-                    const v =
-                      e.detail &&
-                      e.detail.value &&
-                      e.detail.value.sub_value_attribute;
-                    const n = { ...chip };
-                    if (v) n.sub_value_attribute = v;
-                    else delete n.sub_value_attribute;
-                    update(n);
-                  }}
-                ></ha-form>`
-              : ""}
-          ${hasSubValue
-            ? html`<div class="css-field-row cols-2">
-                  ${cssField("sub_value_format", "Unit", "")}
-                  ${cssField("sub_value_size", "Size", "auto")}
-                </div>
-                <div
-                  class="segmented segmented-compact"
-                  role="radiogroup"
-                  aria-label=${t("Weight")}
-                >
-                  ${[
-                    { value: "", label: "Normal" },
-                    { value: "500", label: "Light" },
-                    { value: "600", label: "Medium" },
-                    { value: "700", label: "Bold" },
-                  ].map(
-                    (o) =>
-                      html`<button
-                        type="button"
-                        role="radio"
-                        class=${(chip.sub_value_weight || "") === o.value
-                          ? "active"
-                          : ""}
-                        data-chip-idx=${idx}
-                        data-key="sub_value_weight"
-                        data-mode=${SEGMENT_MODE.SET_OR_DELETE_EMPTY}
-                        data-value=${o.value}
-                        @click=${this._onChipSegmentedSelect}
-                      >
-                        ${t(o.label)}
-                      </button>`,
-                  )}
-                </div>
-                <div class="segmented" role="radiogroup" aria-label="Position">
-                  ${[
-                    { value: "below", label: "Below" },
-                    { value: "beside", label: "Beside value" },
-                  ].map((o) => {
-                    const cur =
-                      chip.sub_value_position === "beside" ? "beside" : "below";
-                    return html`<button
-                      type="button"
-                      role="radio"
-                      class=${cur === o.value ? "active" : ""}
-                      data-chip-idx=${idx}
-                      data-key="sub_value_position"
-                      data-mode=${SEGMENT_MODE.BESIDE_OR_DELETE}
-                      data-value=${o.value}
-                      @click=${this._onChipSegmentedSelect}
-                    >
-                      ${t(o.label)}
-                    </button>`;
-                  })}
-                </div>
-                ${chipForm([
-                  {
-                    name: "sub_value_overflow",
-                    selector: {
-                      select: { mode: "dropdown", options: tOpts(OPT.chip_overflow) },
-                    },
-                  },
-                ])}`
-            : ""}`
-        : ""}`;
-    const isSubValueMarquee =
-      (chip.sub_value_overflow || "").toLowerCase() === "marquee";
-    const marqueeContent =
-      isValueMarquee || isLabelMarquee || isSubValueMarquee
-        ? html`<div class="toggle-group">
-              <label class="toggle-row">
-                <span>${t("Right-to-left")}</span>
-                <ha-switch
-                  data-chip-idx=${idx}
-                  data-key="marquee_rtl"
-                  data-mode=${TOGGLE_MODE.TRUE_DELETE}
-                  .checked=${chip.marquee_rtl === true}
-                  @change=${this._onChipToggleChange}
-                ></ha-switch
-              ></label>
-            </div>
-            ${(() => {
-              const spd = parseFloat(chip.marquee_speed) || 30;
-              return this._renderChipSlider(
-                chip,
-                update,
-                "marquee_speed",
-                "Scroll speed",
-                5,
-                100,
-                5,
-                spd,
-                30,
-              );
-            })()}`
-        : null;
-    const textSection = html`${textAcc("text_label", "Label", labelContent)}
-    ${textAcc("text_value", "Value", valueContent)}
-    ${textAcc("text_sub", "Sub value", subValueContent)}
-    ${marqueeContent
-      ? textAcc("text_marquee", "Scrolling", marqueeContent)
-      : ""}`;
-    /* ── Layout accordion ── */
-    const layoutSection = html`<div
-        class="segmented"
-        role="radiogroup"
-        aria-label=${t("Chip layout")}
-      >
-        ${[
-          { value: "inline", label: "Inline" },
-          { value: "stacked", label: "Stacked" },
-          { value: "vertical", label: "Vertical" },
-        ].map(
-          (o) =>
-            html`<button
-              type="button"
-              role="radio"
-              class=${chip.style === o.value ? "active" : ""}
-              data-chip-idx=${idx}
-              data-key="style"
-              data-mode=${SEGMENT_MODE.TOGGLE_DELETE_IF_SAME}
-              data-value=${o.value}
-              @click=${this._onChipSegmentedSelect}
-            >
-              ${t(o.label)}
-            </button>`,
-        )}
-      </div>
-      <div class="segmented" role="radiogroup" aria-label="Alignment">
-        ${[
-          { value: "start", label: "Left" },
-          { value: "center", label: "Center" },
-          { value: "end", label: "Right" },
-          { value: "spread", label: "Spread" },
-        ].map(
-          (o) =>
-            html`<button
-              type="button"
-              role="radio"
-              class=${chip.align === o.value ? "active" : ""}
-              data-chip-idx=${idx}
-              data-key="align"
-              data-mode=${SEGMENT_MODE.TOGGLE_DELETE_IF_SAME}
-              data-value=${o.value}
-              @click=${this._onChipSegmentedSelect}
-            >
-              ${t(o.label)}
-            </button>`,
-        )}
-      </div>
-      <div class="toggle-group">
-        <label class="toggle-row">
-          <span>${t("Round shape")}</span>
-          <ha-switch
-            data-chip-idx=${idx}
-            data-key="chip_round"
-            data-mode=${TOGGLE_MODE.TRUE_DELETE}
-            .checked=${chip.chip_round === true}
-            @change=${this._onChipToggleChange}
-          ></ha-switch
-        ></label>
-        <label class="toggle-row">
-          <span>${t("Background")}</span>
-          <ha-switch
-            data-chip-idx=${idx}
-            data-key="background"
-            data-mode=${TOGGLE_MODE.FALSE_DELETE}
-            .checked=${chip.background !== false}
-            @change=${this._onChipToggleChange}
-          ></ha-switch
-        ></label>
-      </div>
-      ${chip.background !== false
-        ? this._renderColorPicker(
-            "Background color",
-            chip.background_color || "",
-            (h, o) => {
-              const next = { ...chip };
-              if (!h) delete next.background_color;
-              else next.background_color = this._serializeColor(h, o);
-              update(next);
-            },
-          )
-        : ""}
-      <div class="settings-group">
-        <div class="settings-group-label">${t("Chip Layout")}</div>
-        <div class="css-field-row cols-2">
-          ${cssField("width", "Width", "e.g. 200px")}
-          ${cssField("height", "Height", "e.g. 40px")}
-        </div>
-        <div class="css-field-row cols-2">
-          ${cssField("padding", "Padding", "auto")}
-        </div>
-      </div>
-      <div class="settings-group">
-        <div class="settings-group-label">${t("Gaps")}</div>
-        <div class="css-field-row cols-2">
-          ${cssField("inner_gap", "Icon/text gap", "auto")}
-          ${cssField("text_gap", "Label/value gap", "auto")}
-        </div>
-      </div>`;
-    /* ── Type accordion (ring / bar gauge) ── */
-    const gaugeFields = (prefix) => {
-      const p = prefix + "_";
-      const thresholds = Array.isArray(chip[p + "thresholds"])
-        ? chip[p + "thresholds"]
-        : [];
-      const sizeFields =
-        prefix === "ring"
-          ? html`<div class="css-field-row cols-2">
-              ${cssField("ring_width", "Thickness", "4")}
-              ${cssField("ring_gap", "Gap", "3")}
-            </div>`
-          : html`<div class="css-field-row cols-2">
-              ${cssField("bar_height", "Thickness", "4")}
-              ${cssField("bar_gap", "Gap", "4")}
-            </div>`;
-      const gaugeEntityId = (chip.gauge_entity || "").toString().trim();
-      return html`<div class="css-field-row cols-2">
-          ${cssField(p + "min", "Min", "0")}
-          ${cssField(p + "max", "Max", "100")}
-        </div>
-        ${sizeFields}
-        ${this._renderColorPicker(
-          prefix === "ring" ? "Ring color" : "Bar color",
-          chip[p + "color"] || "",
-          (h, o) => {
-            const next = { ...chip };
-            if (!h) delete next[p + "color"];
-            else next[p + "color"] = this._serializeColor(h, o);
-            update(next);
-          },
-        )}
-        <details class="disclosure" @toggle=${this._onDisclosureToggle}>
-          <summary>
-            <ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>
-            <ha-icon icon="mdi:cog-outline"></ha-icon>
-            <span>${t(prefix === "ring" ? "Ring entity" : "Bar entity")}</span>
-          </summary>
-          <div class="disclosure-body">
-            <div
-              style="font-size:var(--awc-e-f-meta);color:var(--secondary-text-color);line-height:1.4"
-            >
-              ${t(
-                prefix === "ring"
-                  ? "Use a different entity for the ring value instead of the chip's main entity."
-                  : "Use a different entity for the bar value instead of the chip's main entity.",
-              )}
-            </div>
-            ${entityResetForm("gauge_entity", "gauge_attribute", {
-              entity: {},
-            })}
-            ${gaugeEntityId
-              ? chipForm([
-                  {
-                    name: "gauge_attribute",
-                    selector: { attribute: { entity_id: gaugeEntityId } },
-                  },
-                ])
-              : isFc
-                ? html`<ha-form
-                    .hass=${this.hass}
-                    .data=${{ gauge_attribute: chip.gauge_attribute || "" }}
-                    .schema=${[
-                      {
-                        name: "gauge_attribute",
-                        selector: {
-                          select: { mode: "dropdown", options: tOpts(FC_ATTRIBUTES) },
-                        },
-                      },
-                    ]}
-                    .computeLabel=${() => t("Forecast attribute")}
-                    @value-changed=${(e) => {
-                      e.stopPropagation();
-                      const v =
-                        e.detail &&
-                        e.detail.value &&
-                        e.detail.value.gauge_attribute;
-                      const n = { ...chip };
-                      if (v) n.gauge_attribute = v;
-                      else delete n.gauge_attribute;
-                      update(n);
-                    }}
-                  ></ha-form>`
-                : ""}
-          </div>
-        </details>
-        <details class="disclosure" @toggle=${this._onDisclosureToggle}>
-          <summary>
-            <ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>
-            <ha-icon icon="mdi:cog-outline"></ha-icon>
-            <span>${t("Color thresholds")}</span>
-          </summary>
-          <div class="disclosure-body">
-            <div
-              class="segmented"
-              role="radiogroup"
-              aria-label=${t("Threshold mode")}
-            >
-              ${[
-                { value: "solid", label: "Solid" },
-                { value: "segments", label: "Segments" },
-                { value: "gradient", label: "Gradient" },
-              ].map(
-                (o) =>
-                  html`<button
-                    type="button"
-                    role="radio"
-                    class=${(chip[p + "threshold_mode"] || "solid") === o.value
-                      ? "active"
-                      : ""}
-                    data-chip-idx=${idx}
-                    data-key=${p + "threshold_mode"}
-                    data-mode=${SEGMENT_MODE.SOLID_OR_DELETE}
-                    data-value=${o.value}
-                    @click=${this._onChipSegmentedSelect}
-                  >
-                    ${t(o.label)}
-                  </button>`,
-              )}
-            </div>
-            ${thresholds.map(
-              (th, ti) =>
-                html`<div class="ring-threshold-row">
-                  <span class="threshold-label">≥</span>
-                  <input
-                    type="text"
-                    placeholder=${t("value")}
-                    .value=${String(th.value != null ? th.value : "")}
-                    @change=${(e) => {
-                      const arr = [...thresholds];
-                      arr[ti] = { ...arr[ti], value: e.target.value.trim() };
-                      update({ ...chip, [p + "thresholds"]: arr });
-                    }}
-                  />
-                  <input
-                    type="color"
-                    class="chip-color-swatch"
-                    .value=${th.color || "#ff0000"}
-                    @input=${(e) => {
-                      const arr = [...thresholds];
-                      arr[ti] = { ...arr[ti], color: e.target.value };
-                      update({ ...chip, [p + "thresholds"]: arr });
-                    }}
-                  />
-                  <button
-                    type="button"
-                    class="ring-threshold-del"
-                    title="Remove"
-                    @click=${() => {
-                      const arr = [...thresholds];
-                      arr.splice(ti, 1);
-                      update({
-                        ...chip,
-                        [p + "thresholds"]: arr.length ? arr : undefined,
-                      });
-                    }}
-                  >
-                    <ha-icon
-                      icon="mdi:close"
-                      style="--mdc-icon-size:14px"
-                    ></ha-icon>
-                  </button>
-                </div>`,
-            )}
-            <button
-              type="button"
-              class="ring-threshold-add"
-              @click=${() => {
-                const arr = [...thresholds, { value: "", color: "#ff9800" }];
-                update({ ...chip, [p + "thresholds"]: arr });
-              }}
-            >
-              <ha-icon icon="mdi:plus" style="--mdc-icon-size:14px"></ha-icon>
-              ${t("Add threshold")}
-            </button>
-          </div>
-        </details>`;
-    };
-    const GAUGE_SUFFIXES = [
-      "min",
-      "max",
-      "color",
-      "thresholds",
-      "threshold_mode",
-    ];
-    const ringSection = html`<div
-        class="segmented"
-        role="radiogroup"
-        aria-label=${t("Chip type")}
-      >
-        ${[
-          { value: "", label: "Default" },
-          { value: "ring", label: "Ring" },
-          { value: "bar", label: "Bar" },
-          // The sun's arc needs the sun's rising and setting times.
-          ...(String(chip.entity || "").startsWith("sun.") || chipType === "sun_path"
-            ? [{ value: "sun_path", label: "Sun path" }]
-            : []),
-        ].map(
-          (o) =>
-            html`<button
-              type="button"
-              role="radio"
-              class=${chipType === o.value ? "active" : ""}
-              @click=${() => {
-                const n = { ...chip };
-                const prev = chipType;
-                if (o.value) n.type = o.value;
-                else delete n.type;
-                // Ring and bar share their gauge settings; the sun path has none.
-                const gauges = ["ring", "bar"];
-                if (gauges.includes(prev) && gauges.includes(o.value) && prev !== o.value) {
-                  for (const s of GAUGE_SUFFIXES) {
-                    const src = prev + "_" + s,
-                      dst = o.value + "_" + s;
-                    if (n[src] !== undefined && n[dst] === undefined)
-                      n[dst] = n[src];
-                  }
-                }
-                update(n);
-              }}
-            >
-              ${t(o.label)}
-            </button>`,
-        )}
-      </div>
-      ${chipType === "ring" ? gaugeFields("ring") : ""}
-      ${chipType === "bar" ? gaugeFields("bar") : ""}`;
-    /* ── Position accordion ── */
-    const ANCHORS = [
-      "top-left",
-      "top-center",
-      "top-right",
-      "left",
-      "center",
-      "right",
-      "bottom-left",
-      "bottom-center",
-      "bottom-right",
-    ];
-    const currentAnchor = chip.position_anchor || "top-left";
-    // Where the chip sits: in the first or second chip area, or freely.
-    const place = isFree ? "free" : String(chipArea(chip));
-    const setPlace = (value) => {
-      const n = { ...chip };
-      if (value === "free") {
-        n.position = "custom";
-        if (!n.position_anchor) n.position_anchor = "top-left";
-        delete n.area;
-      } else {
-        ["position", "position_anchor", "position_x", "position_y"].forEach(
-          (k) => delete n[k],
-        );
-        if (value === "2") n.area = 2;
-        else delete n.area;
-      }
-      update(n);
-    };
-    const positionSection = html`<div class="settings-group">
-        <div class="settings-group-label">${t("Where the chip sits")}</div>
-        <div class="segmented" role="radiogroup" aria-label=${t("Where the chip sits")}>
-          ${[
-            ["1", "Chip area 1"],
-            ["2", "Chip area 2"],
-            ["free", "Free positioning"],
-          ].map(
-            ([value, label]) =>
-              html`<button
-                type="button"
-                role="radio"
-                aria-checked=${place === value ? "true" : "false"}
-                class=${place === value ? "active" : ""}
-                data-place=${value}
-                @click=${() => setPlace(value)}
-              >
-                ${t(label)}
-              </button>`,
-          )}
-        </div>
-      </div>
-      <div class="toggle-group">
-        <label class="toggle-row">
-          <span>${t("Behind animations")}</span>
-          <ha-switch
-            .checked=${chip.behind_effects === true}
-            @change=${(e) => {
-              const n = { ...chip };
-              if (e.target.checked) n.behind_effects = true;
-              else delete n.behind_effects;
-              update(n);
-            }}
-          ></ha-switch
-        ></label>
-      </div>
-      ${isFree
-        ? html`<div>
-            <div class="free-pos-layout">
-              <div>
-                <div class="settings-group-label">${t("Position")}</div>
-                <div
-                  class="anchor-grid"
-                  role="radiogroup"
-                  aria-label="Position"
-                >
-                  ${ANCHORS.map(
-                    (v) =>
-                      html`<button
-                        type="button"
-                        role="radio"
-                        class="anchor-cell ${currentAnchor === v
-                          ? "active"
-                          : ""}"
-                        title=${v}
-                        aria-label=${v}
-                        data-chip-idx=${idx}
-                        data-anchor=${v}
-                        @click=${this._onChipAnchorSelect}
-                      ></button>`,
-                  )}
-                </div>
-              </div>
-              <div>
-                <div class="settings-group-label">${t("Offset")}</div>
-                <div class="offset-fields">
-                  <div class="offset-field">
-                    <span class="offset-field-label">X</span>
-                    <input
-                      type="text"
-                      placeholder="0"
-                      .value=${String(chip.position_x || "")}
-                      @change=${(e) => {
-                        const n = { ...chip };
-                        const v = e.target.value.trim();
-                        if (v) n.position_x = v;
-                        else delete n.position_x;
-                        update(n);
-                      }}
-                    />
-                  </div>
-                  <div class="offset-field">
-                    <span class="offset-field-label">Y</span>
-                    <input
-                      type="text"
-                      placeholder="0"
-                      .value=${String(chip.position_y || "")}
-                      @change=${(e) => {
-                        const n = { ...chip };
-                        const v = e.target.value.trim();
-                        if (v) n.position_y = v;
-                        else delete n.position_y;
-                        update(n);
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div> `
-        : ""}`;
-    /* ── Tap action accordion ── */
-    const tapSection = html`${chipForm([
-      { name: "tap_action", selector: { ui_action: {} } },
-    ])}`;
-    /* ── Forecast special box (outside accordions) ── */
-    const forecastBox =
-      isFc && !fcEntityMissing
-        ? html`<div class="chip-forecast-box">
-            <div class="chip-forecast-header">
-              <ha-icon icon="mdi:weather-partly-cloudy"></ha-icon> ${t("Forecast")}
-            </div>
-            <div class="chip-forecast-body">
-              <div
-                class="segmented"
-                role="radiogroup"
-                aria-label=${t("Forecast type")}
-              >
-                ${[
-                  { value: "daily", label: "Daily" },
-                  { value: "hourly", label: "Hourly" },
-                ].map(
-                  (o) =>
-                    html`<button
-                      type="button"
-                      role="radio"
-                      class=${chip.forecast === o.value ? "active" : ""}
-                      data-chip-idx=${idx}
-                      data-forecast-type=${o.value}
-                      @click=${this._onChipForecastTypeSelect}
-                    >
-                      ${t(o.label)}
-                    </button>`,
-                )}
-              </div>
-              ${(() => {
-                const fcMax = chip.forecast === "hourly" ? 23 : 6;
-                const fcLabel =
-                  chip.forecast === "hourly" ? t("Hours ahead") : t("Days ahead");
-                const fcHelper =
-                  chip.forecast === "hourly"
-                    ? fcOff === 0
-                      ? t("Now")
-                      : `+${fcOff}h`
-                    : fcOff === 0
-                      ? t("Today")
-                      : fcOff === 1
-                        ? t("Tomorrow")
-                        : t("+{n} days", { n: fcOff });
-                return this._renderChipSlider(
-                  chip,
-                  update,
-                  "forecast_offset",
-                  fcLabel,
-                  0,
-                  fcMax,
-                  1,
-                  fcOff,
-                  0,
-                  fcHelper,
-                );
-              })()}
-              <ha-form
-                .hass=${this.hass}
-                .data=${{ attribute: fcAttr }}
-                .schema=${[
-                  {
-                    name: "attribute",
-                    selector: {
-                      select: { mode: "dropdown", options: tOpts(FC_ATTRIBUTES) },
-                    },
-                  },
-                ]}
-                .computeLabel=${() => t("Show")}
-                @value-changed=${(e) => {
-                  e.stopPropagation();
-                  const v =
-                    e.detail && e.detail.value && e.detail.value.attribute;
-                  if (v !== undefined) update({ ...chip, attribute: v });
-                }}
-              ></ha-form>
-              ${fcAttr !== "condition" && !chip.hide_value
-                ? html`${(() => {
-                    const prec =
-                      chip.forecast_precision !== undefined
-                        ? chip.forecast_precision
-                        : 1;
-                    return this._renderChipSlider(
-                      chip,
-                      update,
-                      "forecast_precision",
-                      "Decimal places",
-                      0,
-                      2,
-                      1,
-                      prec,
-                      0,
-                    );
-                  })()}`
-                : ""}
-            </div>
-          </div>`
-        : null;
-    /* ── Style reset ── */
-    const hasStyleOverrides = CHIP_STYLE_OVERRIDE_KEYS.some(
-      (k) => chip[k] !== undefined && chip[k] !== "",
-    );
-    /* ── Assemble body ── */
-    const TABS = [
-      {
-        key: "data",
-        title: "Data",
-        body: html`${typePicker} ${entitySection} ${emptyNudge} ${fcWarning}
-        ${forecastBox || ""}`,
-      },
-      { key: "text", title: "Text", body: textSection },
-      { key: "icon", title: "Icon", body: iconSection },
-      {
-        key: "look",
-        title: "Look",
-        body: html`<div class="settings-group-label">${t("Type")}</div>
-          ${ringSection}
-          <div class="settings-group-label">${t("Layout")}</div>
-          ${layoutSection}`,
-      },
-      { key: "position", title: "Position", body: positionSection },
-      { key: "tap", title: "Tap", body: tapSection },
-      {
-        key: "visibility",
-        title: "Conditions",
-        body: this._renderChipVisibility(chip, update),
-      },
-    ];
-    const activeTab = TABS.find((x) => x.key === accOpen) || TABS[0];
-    const body = html`<div class="chip-tabs" role="tablist">
-        ${TABS.map(
-          (x) =>
-            html`<button
-              type="button"
-              role="tab"
-              class="chip-tab ${x === activeTab ? "active" : ""}"
-              aria-selected=${x === activeTab ? "true" : "false"}
-              data-chip-idx=${idx}
-              data-acc-kind="main"
-              data-acc-key=${x.key}
-              @click=${this._onChipAccordionToggle}
-            >
-              ${t(x.title)}
-            </button>`,
-        )}
-      </div>
-      <div class="chip-tab-body">
-        ${CHIP_TAB_HELP[activeTab.key]
-          ? this._renderIntro(`chip_${activeTab.key}`, ...CHIP_TAB_HELP[activeTab.key])
-          : ""}${activeTab.body}
-      </div>
-    ${hasStyleOverrides
-      ? html`<button
-          type="button"
-          class="add-card-btn"
-          style="border-style:solid;border-color:rgba(var(--rgb-error-color,211,47,47),0.35);color:var(--error-color);margin-top:var(--awc-e-s3)"
-          data-chip-idx=${idx}
-          data-action="reset-styles"
-          @click=${this._onChipActionClick}
-        >
-          <ha-icon icon="mdi:restore"></ha-icon><span>${t("Reset all styles")}</span>
-        </button>`
-      : ""}`;
+    // Where the chip sits: placed freely, or in an area. Its number only
+    // shows while there are two of them.
+    const mark = (kind, content, title = nothing) => html`<span title=${title} class="chip-badge-${kind}">${content}</span>`;
+    let badge = mark("row", haIcon("mdi:view-grid-outline"));
+    if (isFree) badge = mark("free", haIcon("mdi:cursor-move"));
+    else if (this._hasAreaTwo()) badge = mark(`row chip-badge-area a${area}`, area, t("Chip area {n}", { n: area }));
     return this._renderListRow({
       idx,
       total,
       expanded,
-      body,
       badge,
       title: this._chipTitle(chip),
-      subtitle: this._chipValuePreview(chip),
-      onToggle: () => this._toggleChipExpanded(idx),
-      onMoveUp: () => this._moveChip(idx, -1),
-      onMoveDown: () => this._moveChip(idx, 1),
+      subtitle: this._chipSource(chip),
+      body: expanded ? this._renderChipBody(this._chipEditing(chip, idx)) : "",
+      onToggle: () => (this._expandedChip = expanded ? null : idx),
+      onMove: (delta) => this._moveChip(idx, delta),
       onDuplicate: () => this._duplicateChip(idx),
       onRemove: () => this._removeChip(idx),
     });
   }
-  _parseColor(raw) {
-    const s = (raw || "").toString().trim();
-    const m = s.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/i);
-    if (m) {
-      const hex = `#${parseInt(m[1]).toString(16).padStart(2, "0")}${parseInt(m[2]).toString(16).padStart(2, "0")}${parseInt(m[3]).toString(16).padStart(2, "0")}`;
-      return {
-        hex,
-        opacity: m[4] !== undefined ? parseFloat(m[4]) : 1,
-        hasColor: true,
-      };
-    }
-    if (/^#[0-9a-f]{3,8}$/i.test(s))
-      return { hex: s.slice(0, 7), opacity: 1, hasColor: true };
-    return { hex: "#ffffff", opacity: 0, hasColor: false };
+  // The open chip with everything its tabs need to show and change it. set
+  // merges changes into the chip; undefined removes an option.
+  _chipEditing(chip, idx) {
+    const replace = (next) => this._updateChipAt(idx, next);
+    const set = (changes) => replace({ ...chip, ...changes });
+    const form = (schema, more) =>
+      this._form(schema, { data: chip, label: this._chipLabel, helper: this._chipHelper, change: replace, ...more });
+    const inherited = this._inheritedLook(chip);
+    const look = (key) => chip[key] ?? inherited[key];
+    return {
+      // Switches for what the chip area decides, until the chip says otherwise.
+      look,
+      lookSwitch: (key, label) =>
+        switchRow(label, look(key) === true, (on) => set({ [key]: on === inherited[key] ? undefined : on }), key),
+      chip,
+      idx,
+      isForecast: !!chip.forecast,
+      replace,
+      set,
+      form,
+      // Another entity has other attributes, so the chosen one goes with it.
+      entity: (key, attributeKey) =>
+        form([{ name: key, selector: { entity: {} } }], {
+          change: (next) => replace(next[key] === chip[key] ? next : { ...next, [attributeKey]: undefined }),
+        }),
+      attribute: (key, entityId) => form([{ name: key, selector: { attribute: { entity_id: entityId } } }]),
+      // A value of the forecast entry. Only the main one cannot be emptied.
+      forecastValue: (key, label = "Forecast attribute", value = chip[key] || "") =>
+        form([{ name: key, selector: { select: { mode: "dropdown", options: tOpts(FC_ATTRIBUTES) } } }], {
+          data: { [key]: value },
+          label: () => t(label),
+          change: (next) => {
+            if (next[key] !== undefined || key !== "attribute") set({ [key]: next[key] });
+          },
+        }),
+      dropdown: (key, options) =>
+        form([{ name: key, selector: { select: { mode: "dropdown", options: tOpts(options) } } }]),
+      typing: (key) => form([{ name: key, selector: { text: {} } }]),
+      text: (key, label, placeholder = "auto") =>
+        textField(label, chip[key], placeholder, (value) => set({ [key]: value.trim() || undefined })),
+      toggle: (key, label) => switchRow(label, chip[key] === true, (on) => set({ [key]: on }), key),
+      weight: (key) =>
+        choice(WEIGHTS, { current: chip[key] || "", pick: (value) => set({ [key]: value }), label: "Weight", key, compact: true }),
+      color: (key, label) => colorField(label, chip[key], (value) => set({ [key]: value })),
+      slider: (key, options) => slider({ step: 1, whole: true, write: (value) => set({ [key]: value }), ...options }),
+    };
   }
-  _serializeColor(hex, opacity) {
-    if (opacity >= 1) return hex;
-    const r = parseInt(hex.slice(1, 3), 16),
-      g = parseInt(hex.slice(3, 5), 16),
-      b = parseInt(hex.slice(5, 7), 16);
-    return `rgba(${r},${g},${b},${parseFloat(opacity.toFixed(2))})`;
+  _renderChipBody(editing) {
+    const { chip, idx } = editing;
+    const TABS = [
+      { key: "data", title: "Data", render: this._chipDataTab },
+      { key: "text", title: "Text", render: this._chipTextTab },
+      { key: "icon", title: "Icon", render: this._chipIconTab },
+      { key: "look", title: "Look", render: this._chipLookTab },
+      { key: "position", title: "Position", render: this._chipPositionTab },
+      { key: "tap", title: "Tap", render: ({ form }) => form([{ name: "tap_action", selector: { ui_action: {} } }]) },
+      { key: "visibility", title: "Conditions", render: ({ replace }) => this._renderChipVisibility(chip, replace) },
+    ];
+    const active = TABS.find((tab) => tab.key === this._chipTabs[idx]) || TABS[0];
+    const isStyled = CHIP_STYLE_OVERRIDE_KEYS.some((key) => chip[key] !== undefined && chip[key] !== "");
+    const plain = () => editing.set(Object.fromEntries(CHIP_STYLE_OVERRIDE_KEYS.map((key) => [key, undefined])));
+    const open = (key) => {
+      this._chipTabs[idx] = key;
+      this.requestUpdate();
+    };
+    return html`<div class="chip-tabs" role="tablist">
+        ${TABS.map(
+          (tab) => html`<button
+            type="button"
+            role="tab"
+            class="chip-tab ${tab === active ? "active" : ""}"
+            aria-selected=${tab === active ? "true" : "false"}
+            data-acc-key=${tab.key}
+            @click=${() => open(tab.key)}
+          >
+            ${t(tab.title)}
+          </button>`,
+        )}
+      </div>
+      <div class="chip-tab-body">
+        ${this._renderIntro(`chip_${active.key}`, ...CHIP_TAB_HELP[active.key])}${active.render.call(this, editing)}
+      </div>
+      ${isStyled
+        ? addButton("Reset all styles", plain, { iconName: "mdi:restore", className: "add-card-btn reset-styles" })
+        : ""}`;
   }
-  _renderColorPicker(label, raw, onWrite) {
-    const { hex, opacity, hasColor } = this._parseColor(raw);
-    return html`<div class="chip-color-box">
-      <div class="chip-color-row">
-        <ha-icon
-          icon="mdi:palette-outline"
-          style="--mdc-icon-size:15px;color:var(--secondary-text-color);flex-shrink:0"
-        ></ha-icon>
-        <span class="chip-color-label">${t(label)}</span>
-        <input
-          type="color"
-          class="chip-color-swatch"
-          .value=${hex}
-          @input=${(e) => onWrite(e.target.value, opacity || 1)}
-        />
-        ${hasColor
-          ? html`<button
-              type="button"
-              class="chip-color-clear"
-              title=${t("Clear color")}
-              @click=${() => onWrite("", 1)}
-            >
-              <ha-icon icon="mdi:close" style="--mdc-icon-size:14px"></ha-icon>
-            </button>`
+  // Data: what the chip shows, live or from the forecast.
+  _chipDataTab(editing) {
+    const { chip, isForecast, set, form, entity, attribute } = editing;
+    const id = trimmed(chip.entity);
+    const isWeather = id.startsWith("weather.");
+    const toForecast = () =>
+      set({
+        entity: isWeather ? id : (this._config && this._config.weather_entity) || id || undefined,
+        forecast: "daily",
+        attribute: "temperature",
+        forecast_offset: 1,
+      });
+    const kind = (active, mode, iconName, name, text, pick) =>
+      html`<button type="button" class="chip-type-btn ${active ? "active" : ""}" data-mode=${mode} @click=${pick}>
+        <ha-icon class="chip-type-icon ${active ? "active-icon" : ""}" icon=${iconName}></ha-icon>
+        <div class="chip-type-text">
+          <span class="chip-type-name">${t(name)}</span><span class="chip-type-desc">${t(text)}</span>
+        </div>
+      </button>`;
+    return html`<div class="chip-type-picker">
+        ${kind(!isForecast, "sensor", "mdi:gauge", "Sensor", "Live entity value", () => set({ forecast: undefined }))}
+        ${kind(isForecast, "forecast", "mdi:calendar-clock", "Forecast", "Weather forecast", toForecast)}
+      </div>
+      ${isForecast
+        ? form([{ name: "entity", selector: { entity: { domain: "weather" } } }])
+        : html`${entity("entity", "attribute")} ${id ? attribute("attribute", id) : ""}`}
+      ${id ? "" : note("info", "mdi:information-outline", t("Pick an entity for this chip."))}
+      ${isForecast && id && !isWeather
+        ? note("warning", "mdi:alert-circle-outline", t("Forecast requires a weather entity."))
+        : ""}
+      ${isForecast && (isWeather || !id) ? this._chipForecastBox(editing) : ""}`;
+  }
+  _chipForecastBox({ chip, set, forecastValue, slider: range }) {
+    const isHourly = chip.forecast === "hourly";
+    const shown = chip.attribute || "condition";
+    const types = asOptions({ daily: "Daily", hourly: "Hourly" });
+    return html`<div class="chip-forecast-box">
+      <div class="chip-forecast-header"><ha-icon icon="mdi:weather-partly-cloudy"></ha-icon> ${t("Forecast")}</div>
+      <div class="chip-forecast-body">
+        ${choice(types, {
+          current: chip.forecast,
+          pick: (forecast) => set({ forecast, forecast_offset: undefined }),
+          label: "Forecast type",
+          key: "forecast",
+        })}
+        ${range("forecast_offset", {
+          label: isHourly ? "Hours ahead" : "Days ahead",
+          min: 0,
+          max: isHourly ? 23 : 6,
+          value: parseInt(chip.forecast_offset, 10) || 0,
+          helper: forecastWhen(chip),
+        })}
+        ${forecastValue("attribute", "Show", shown)}
+        ${shown !== "condition" && !chip.hide_value
+          ? range("forecast_precision", { label: "Decimal places", min: 0, max: 2, value: chip.forecast_precision ?? 1 })
           : ""}
       </div>
-      ${hasColor
-        ? html`<div class="chip-color-opacity-row">
-            <span class="chip-color-opacity-label">${t("Opacity")}</span>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              class="chip-color-opacity"
-              .value=${String(opacity)}
-              @input=${(e) => onWrite(hex, parseFloat(e.target.value))}
-            />
-            <span class="chip-color-opacity-val"
-              >${Math.round(opacity * 100)}%</span
-            >
-          </div> `
-        : ""}
     </div>`;
   }
-  _renderGlobalColorPicker(key, label) {
-    const raw = (this._config[key] || "").toString().trim();
-    return this._renderColorPicker(label, raw, (h, o) => {
-      this._updateField(key, h ? this._serializeColor(h, o) : "");
+  // Text: label, value and second value, each in a fold of its own.
+  _chipTextTab(editing) {
+    const { chip, idx, toggle } = editing;
+    const runs = [chip.overflow, chip.label_overflow, chip.sub_value_overflow].some(
+      (mode) => trimmed(mode).toLowerCase() === "marquee",
+    );
+    const PARTS = [
+      { key: "text_label", title: "Label", render: this._chipLabelPart },
+      { key: "text_value", title: "Value", render: this._chipValuePart },
+      { key: "text_sub", title: "Sub value", render: this._chipSubValuePart },
+      runs && {
+        key: "text_marquee",
+        title: "Scrolling",
+        render: () => html`${switches(toggle("marquee_rtl", "Right-to-left"))}
+          ${editing.slider("marquee_speed", {
+            label: "Scroll speed",
+            min: 5,
+            max: 100,
+            step: 5,
+            value: parseFloat(chip.marquee_speed) || 30,
+            fallback: 30,
+          })}`,
+      },
+    ].filter(Boolean);
+    return PARTS.map(({ key, title, render }) => {
+      const isOpen = this._chipFolds[idx] === key;
+      const flip = () => {
+        this._chipFolds[idx] = isOpen ? null : key;
+        this.requestUpdate();
+      };
+      return box(
+        "chip-accordion",
+        html`<div data-acc-key=${key} class="chip-accordion-head ${isOpen ? "open" : ""}" @click=${flip}>
+          ${caption("chip-accordion-title", title)} ${haIcon("mdi:chevron-right", { className: "chevron" })}
+        </div>`,
+        isOpen ? box("chip-accordion-body", render.call(this, editing)) : "",
+      );
     });
   }
-  _renderSlider(field, label, min, max, step, helper) {
-    const markup = this._renderSliderInner(field, label, min, max, step, helper);
-    return this._fromLayout(field)
-      ? html`<div class="from-layout" title=${t("From the layout")}>${markup}</div>`
-      : markup;
+  _chipLabelPart({ chip, isForecast, toggle, typing, entity, attribute, forecastValue, text, weight, dropdown }) {
+    const hide = switches(toggle("hide_label", "Hide"));
+    if (chip.hide_label === true) return hide;
+    const source = trimmed(chip.name_sensor);
+    // Without a text of yours a forecast chip can take its label from the
+    // forecast, and otherwise shows the day or the hour.
+    const isAutomatic = isForecast && !chip.name && !source;
+    return html`${hide} ${typing("name")} ${entity("name_sensor", "name_attribute")}
+      ${source ? attribute("name_attribute", source) : ""}
+      ${isAutomatic ? forecastValue("name_attribute") : ""}
+      ${isAutomatic && !chip.name_attribute ? typing("date_format") : ""}
+      ${fieldPair(text("label_size", "Size"))} ${weight("label_weight")}
+      ${dropdown("label_overflow", OPT.chip_overflow)}`;
   }
-  _renderSliderInner(field, label, min, max, step, helper) {
+  _chipValuePart(editing) {
+    const { chip, isForecast, set, toggle, typing, text, weight, dropdown } = editing;
+    const { temperature_unit, unit_of_measurement } = attributesOf(this.hass, chip.entity);
+    const isTemperature = !isForecast && (temperature_unit || trimmed(unit_of_measurement).startsWith("°"));
+    const isShown = chip.hide_value !== true;
+    const head = switches(
+      toggle("hide_value", "Hide"),
+      isShown && isTemperature ? toggle("fancy_unit", "Fancy unit") : "",
+    );
+    if (!isShown) return head;
+    const digits = parseInt(chip.value_precision, 10);
+    const isAuto = !Number.isFinite(digits);
+    const shownDigits = isAuto ? 1 : Math.min(Math.max(digits, 0), 2);
+    return html`${head} ${isBearingChip(chip, this.hass) ? this._chipBearingFields(editing) : ""}
+      ${typing(!isForecast && this._chipShowsTimestamp(chip) ? "date_format" : "unit_format")}
+      ${!isForecast && chip.entity
+        ? html`${switches(
+              switchRow("Auto (Home Assistant)", isAuto, (on) => set({ value_precision: on ? undefined : shownDigits })),
+            )}
+            ${editing.slider("value_precision", {
+              label: "Decimal places",
+              min: 0,
+              max: 2,
+              value: shownDigits,
+              auto: isAuto,
+              canBeAuto: true,
+              helper: isAuto ? "Follows the entity's setting in Home Assistant" : "Your own number of decimals",
+            })}`
+        : ""}
+      ${fieldPair(text("text_size", "Size"))} ${weight("value_weight")} ${dropdown("overflow", OPT.chip_overflow)}`;
+  }
+  _chipBearingFields({ chip, set, form, toggle }) {
+    const select = (name) => ({ name, selector: { select: { mode: "dropdown", options: tOpts(OPT[name]) } } });
+    return html`${form([select("bearing_format"), select("bearing_icon")], {
+      data: { bearing_format: chip.bearing_format || "degrees", bearing_icon: chip.bearing_icon || "icon" },
+      change: ({ bearing_format, bearing_icon }) =>
+        set({ bearing_format, bearing_icon: bearing_icon === "icon" ? undefined : bearing_icon }),
+    })}
+    ${chip.attribute === "wind_bearing" ? switches(toggle("bearing_speed", "Show wind speed")) : ""}`;
+  }
+  _chipSubValuePart({ chip, isForecast, set, toggle, entity, attribute, forecastValue, text, weight, dropdown }) {
+    const source = trimmed(chip.sub_value_entity);
+    const hasValue = !!(source || chip.sub_value_attribute);
+    // Hide only means something once there is a second value: without one the
+    // switch flipped back at once (the editor drops hide_sub_value then).
+    const hide = hasValue ? switches(toggle("hide_sub_value", "Hide")) : "";
+    if (chip.hide_sub_value === true) return hide;
+    const places = asOptions({ below: "Below", beside: "Beside value" });
+    return html`${hide} ${entity("sub_value_entity", "sub_value_attribute")}
+      ${source ? attribute("sub_value_attribute", source) : isForecast ? forecastValue("sub_value_attribute") : ""}
+      ${hasValue
+        ? html`${fieldPair(text("sub_value_format", "Unit", ""), text("sub_value_size", "Size"))}
+            ${weight("sub_value_weight")}
+            ${choice(places, {
+              current: chip.sub_value_position === "beside" ? "beside" : "below",
+              pick: (value) => set({ sub_value_position: value === "beside" ? value : undefined }),
+              label: "Position",
+              key: "sub_value_position",
+            })}
+            ${dropdown("sub_value_overflow", OPT.chip_overflow)}`
+        : ""}`;
+  }
+  _chipIconTab({ chip, isForecast, set, form, typing, text, toggle, color, look, lookSwitch }) {
+    const hide = switches(toggle("hide_icon", "Hide icon"));
+    if (chip.hide_icon) return hide;
+    const button = (content, icon, title = nothing) =>
+      html`<button title=${title} class="icon-weather-btn" type="button" @click=${() => set({ icon })}>${content}</button>`;
+    const weatherIcon = (size, css) => haIcon("mdi:weather-partly-cloudy", { size, css });
+    const isWeather = trimmed(chip.icon).toLowerCase() === "weather";
+    const matches = isForecast ? "Matches forecast" : "Matches weather";
+    const picker = isWeather
+      ? box(
+          "weather-icon-active",
+          weatherIcon(20, ";color:var(--primary-color)"),
+          box("weather-icon-active-text", caption("", "Weather icon"), caption("weather-icon-active-sub", matches)),
+          button(t("Remove"), undefined),
+        )
+      : box(
+          "icon-combo",
+          form([{ name: "icon", selector: { icon: {} } }], {
+            data: { icon: chip.icon || "" },
+            label: () => "",
+            helper: () => undefined,
+            style: "flex:1;min-width:0",
+            change: ({ icon }) => set({ icon }),
+          }),
+          button(weatherIcon(18), "weather", t("Use dynamic weather icon")),
+        );
+    const isFilled = look("icon_background") === true || !!chip.icon_background_color;
+    return html`${hide} ${picker}
+      <div class="clearable-field">
+        ${typing("icon_path")} ${chip.icon_path ? clearButton(() => set({ icon_path: undefined })) : ""}
+      </div>
+      ${tip(html`${t("SVG icons:")} <a href="${DOCS_URL}docs/guides.html#weather-icons" target="_blank" rel="noopener">${t("How to add them")}</a>`)}
+      ${fieldPair(text("icon_size", "Size"), text("icon_padding", "Padding"))}
+      ${switches(lookSwitch("icon_background", "Icon background"))}
+      ${isFilled ? color("icon_background_color", "Icon background color") : ""}`;
+  }
+  // Look: value, gauge or the arc of the sun, and the shape of the chip.
+  _chipLookTab(editing) {
+    const { chip, set, text, toggle, color, look, lookSwitch } = editing;
+    const type = chip.type || "";
+    const types = asOptions({ "": "Default", ring: "Ring", bar: "Bar" });
+    // The sun's arc needs the sun's rising and setting times.
+    if (type === "sun_path" || trimmed(chip.entity).startsWith("sun.")) types.push({ value: "sun_path", label: "Sun path" });
+    // Ring and bar share scale and colors, so those move along.
+    const pickType = (next) => {
+      const shared = "min max color thresholds threshold_mode".split(" ");
+      const areGauges = [type, next].every((name) => ["bar", "ring"].includes(name));
+      const moved = areGauges ? shared.map((name) => [`${next}_${name}`, chip[`${type}_${name}`]]) : [];
+      set({ ...Object.fromEntries(moved), type: next });
+    };
+    // A second click on the active button takes the choice back.
+    const pickOrDrop = (key) => (value) => set({ [key]: chip[key] === value ? undefined : value });
+    return html`${heading("Type")} ${choice(types, { current: type, pick: pickType, label: "Chip type", key: "type" })}
+      ${type === "ring" || type === "bar" ? this._chipGaugeFields(editing, type) : ""} ${heading("Layout")}
+      ${choice(CHIP_STYLES, { current: look("style"), pick: pickOrDrop("style"), label: "Chip layout", key: "style", name: chip.style ? "" : "inherited" })}
+      ${heading("Alignment")}
+      ${choice(OPT.chip_area_align, { current: look("align"), pick: pickOrDrop("align"), label: "Alignment", key: "align", name: chip.align ? "" : "inherited" })}
+      ${switches(
+        toggle("chip_round", "Round shape"),
+        lookSwitch("background", "Background"),
+      )}
+      ${look("background") === true || chip.background_color ? color("background_color", "Background color") : ""}
+      ${group(
+        "Chip Layout",
+        html`${fieldPair(text("width", "Width", "200px"), text("height", "Height", "40px"))}
+        ${fieldPair(text("padding", "Padding"))}`,
+      )}
+      ${group("Gaps", fieldPair(text("inner_gap", "Icon/text gap"), text("text_gap", "Label/value gap")))}`;
+  }
+  _chipGaugeFields(editing, kind) {
+    const { chip, isForecast, set, text, color, entity, attribute, forecastValue } = editing;
+    const isRing = kind === "ring";
+    const source = trimmed(chip.gauge_entity);
+    const steps = Array.isArray(chip[`${kind}_thresholds`]) ? chip[`${kind}_thresholds`] : [];
+    const setSteps = (next) => set({ [`${kind}_thresholds`]: next.length ? next : undefined });
+    const change = (i, part) => setSteps(steps.with(i, { ...steps[i], ...part }));
+    const modes = asOptions({ solid: "Solid", segments: "Segments", gradient: "Gradient" });
+    const step = ({ value, color: own }, i) => {
+      const typed = ({ target }) => change(i, { value: target.value.trim() });
+      const { hex } = readColor(own) || { hex: "#ff0000" };
+      return box(
+        "ring-threshold-row",
+        html`<span class="threshold-label">≥</span>`,
+        html`<input placeholder=${t("value")} type="text" .value=${String(value ?? "")} @change=${typed} />`,
+        colorSwatch(hex, (color) => change(i, { color })),
+        html`<button title=${t("Remove")} class="ring-threshold-del" type="button" @click=${() => setSteps(steps.toSpliced(i, 1))}>
+          ${haIcon("mdi:close", { size: 14 })}
+        </button>`,
+      );
+    };
+    const addStep = () => setSteps(steps.concat({ value: "", color: "#ff9800" }));
+    return html`${fieldPair(text(`${kind}_min`, "Min", "0"), text(`${kind}_max`, "Max", "100"))}
+      ${isRing
+        ? fieldPair(text("ring_width", "Thickness", "4"), text("ring_gap", "Gap", "3"))
+        : fieldPair(text("bar_height", "Thickness", "4"), text("bar_gap", "Gap", "4"))}
+      ${color(`${kind}_color`, isRing ? "Ring color" : "Bar color")}
+      ${fold(
+        isRing ? "Ring entity" : "Bar entity",
+        html`<div style="font-size:12px;color:var(--secondary-text-color);line-height:1.4">
+            ${isRing
+              ? t("The ring can follow another entity than the one the chip shows.")
+              : t("The bar can follow another entity than the one the chip shows.")}
+          </div>
+          ${entity("gauge_entity", "gauge_attribute")}
+          ${source ? attribute("gauge_attribute", source) : isForecast ? forecastValue("gauge_attribute") : ""}`,
+        "mdi:cog-outline",
+      )}
+      ${fold(
+        "Color thresholds",
+        html`${choice(modes, {
+            current: chip[`${kind}_threshold_mode`] || "solid",
+            pick: (mode) => set({ [`${kind}_threshold_mode`]: mode === "solid" ? undefined : mode }),
+            label: "Threshold mode",
+            key: `${kind}_threshold_mode`,
+          })}
+          ${steps.map(step)}
+          <button class="ring-threshold-add" type="button" @click=${addStep}>${haIcon("mdi:plus", { size: 14 })}${t("Add threshold")}</button>`,
+        "mdi:cog-outline",
+      )}`;
+  }
+  // Position: in the first or second chip area, or freely on the card.
+  _chipPositionTab({ chip, set, toggle }) {
+    const isFree = trimmed(chip.position).toLowerCase() === "custom";
+    const anchor = chip.position_anchor || "top-left";
+    const place = isFree ? "free" : String(chipArea(chip));
+    const pickPlace = (value) =>
+      set(
+        value === "free"
+          ? { position: "custom", position_anchor: anchor, area: undefined }
+          : {
+              ...{ position: undefined, position_anchor: undefined, position_x: undefined, position_y: undefined },
+              area: value === "2" ? 2 : undefined,
+            },
+      );
+    const PLACES = [
+      { value: "1", label: "Chip area 1" },
+      { value: "2", label: "Chip area 2" },
+      { value: "free", label: "Free positioning" },
+    ];
+    const offset = (axis, key) =>
+      smallField(axis, chip[key], (value) => set({ [key]: value }), { placeholder: "0", key });
+    const spots = () =>
+      spotButtons("anchor-grid", "Position", (spot) => ({
+        look: "anchor-cell",
+        isActive: anchor === spot,
+        anchor: spot,
+        pick: () => set({ position_anchor: spot }),
+      }));
+    return html`${group("Where the chip sits", choice(PLACES, { current: place, pick: pickPlace, label: "Where the chip sits", key: "place" }))}
+      ${switches(toggle("behind_effects", "Behind animations"))}
+      ${isFree
+        ? box(
+            "free-pos-layout",
+            html`<div>${heading("Position")} ${spots()}</div>`,
+            html`<div>${heading("Offset")} ${box("offset-fields", offset("X", "position_x"), offset("Y", "position_y"))}</div>`,
+          )
+        : ""}`;
+  }
+  _renderGlobalColorPicker(key, label) {
+    return colorField(label, (this._config || {})[key], (value) => this._updateField(key, value));
+  }
+  _renderSlider(field, label, min, max, step, helper) {
     // Without a saved value the slider shows what the card uses.
-    const preset = perfPreset(this._config);
-    const raw =
-      this._formData[field] != null
-        ? this._formData[field]
-        : preset[field] != null
-          ? preset[field]
-          : SLIDER_DEFAULTS[field] != null
-            ? SLIDER_DEFAULTS[field]
-            : min;
-    const parsed = parseFloat(raw);
-    const val = Number.isFinite(parsed) ? parsed : min,
-      pct = Math.round(((val - min) / (max - min)) * 100);
-    return this._renderSliderMarkup({
+    const known = [this._formData[field], perfPreset(this._config)[field], SLIDER_DEFAULTS[field], min];
+    const value = parseFloat(known.find((v) => v !== undefined && v !== null));
+    const control = slider({
       label,
       min,
       max,
       step,
-      val,
-      pct,
       helper,
-      onNumChange: (e) => {
-        const v = Math.min(
-          max,
-          Math.max(min, parseFloat(e.target.value) || min),
-        );
-        this._syncSliderRange(e, v, min, max);
-        this._updateField(field, v);
-      },
-      onRangeInput: (e) => {
-        this._syncSliderNum(e, parseFloat(e.target.value), min, max);
-      },
-      onRangeChange: (e) =>
-        this._updateField(field, parseFloat(e.target.value)),
+      value: Number.isFinite(value) ? value : min,
+      write: (next) => this._updateField(field, next),
     });
+    if (!this._fromLayout(field)) return control;
+    return html`<div class="from-layout" title=${t("From the layout")}>${control}</div>`;
   }
   /* Shared range-slider markup for per-chip numeric fields (e.g. marquee
    * speed, forecast offset/precision). `val` and `fallback` are computed by
    * the caller so each field keeps its own default-value semantics. */
-  _renderChipSlider(
-    chip,
-    update,
-    field,
-    label,
-    min,
-    max,
-    step,
-    val,
-    fallback,
-    helper,
-  ) {
-    const pct = Math.round(((val - min) / (max - min)) * 100);
-    return this._renderSliderMarkup({
-      label,
-      min,
-      max,
-      step,
-      val,
-      pct,
-      helper,
-      onNumChange: (e) => {
-        const v = Math.min(
-          max,
-          Math.max(min, parseInt(e.target.value, 10) || fallback),
-        );
-        this._syncSliderRange(e, v, min, max);
-        update({ ...chip, [field]: v });
-      },
-      onRangeInput: (e) => {
-        this._syncSliderNum(e, parseInt(e.target.value, 10), min, max);
-      },
-      onRangeChange: (e) =>
-        update({ ...chip, [field]: parseInt(e.target.value, 10) }),
-    });
-  }
-  _syncSliderRange(e, v, min, max) {
-    const range = e.target
-      .closest(".awc-slider")
-      .querySelector(".awc-slider-range");
-    if (range) {
-      range.value = v;
-      range.style.setProperty(
-        "--awc-slider-pct",
-        Math.round(((v - min) / (max - min)) * 100) + "%",
-      );
-    }
-  }
-  _syncSliderNum(e, v, min, max) {
-    e.target.style.setProperty(
-      "--awc-slider-pct",
-      Math.round(((v - min) / (max - min)) * 100) + "%",
-    );
-    const numInput = e.target
-      .closest(".awc-slider")
-      .querySelector(".awc-slider-num");
-    if (numInput) numInput.value = v;
-  }
-  _renderSliderMarkup({
-    label,
-    min,
-    max,
-    step,
-    val,
-    pct,
-    onNumChange,
-    onRangeInput,
-    onRangeChange,
-    helper,
-  }) {
-    return html`<div class="awc-slider">
-      <div class="awc-slider-head">
-        <span class="awc-slider-label">${t(label)}</span>
-        <input
-          type="number"
-          class="awc-slider-num"
-          min=${min}
-          max=${max}
-          step=${step}
-          .value=${String(val)}
-          @change=${onNumChange}
-        />
-      </div>
-      <input
-        type="range"
-        class="awc-slider-range"
-        min=${min}
-        max=${max}
-        step=${step}
-        .value=${String(val)}
-        style="--awc-slider-pct:${pct}%"
-        @input=${onRangeInput}
-        @change=${onRangeChange}
-      />
-      ${helper ? html`<div class="awc-slider-helper">${t(helper)}</div>` : ""}
-    </div>`;
-  }
   _renderCompactField(field, placeholder) {
-    const current = String(this._formData[field] || ""),
-      label = t(LABELS[field] || field);
-    const isCardHeight = field === "card_height";
-    const hasError = isCardHeight && !!this._cardHeightError;
-    return html`<div class="compact-field ${hasError ? "invalid" : ""}">
-      <span class="compact-field-label">${label}</span>
+    const problem = field === "card_height" ? this._cardHeightError : "";
+    return html`<div class="compact-field ${problem ? "invalid" : ""}">
+      <span class="compact-field-label">${t(LABELS[field] || field)}</span>
       <input
         type="text"
         placeholder=${t(placeholder)}
         data-field=${field}
-        .value=${current}
-        @change=${this._onRawFieldChange}
+        .value=${this._asText(field)}
+        @change=${({ target }) => this._updateField(field, target.value)}
       />
-      ${hasError
-        ? html`<div class="compact-field-hint error">
-            ${this._cardHeightError}
-          </div>`
-        : ""}
+      ${problem ? html`<div class="compact-field-hint error">${problem}</div>` : ""}
     </div>`;
   }
   _renderChipsEditor() {
-    const c = this._formData,
-      list = this._getChips();
-    let layout = (c.chip_area_layout || "wrap").toString().toLowerCase();
-    const isGrid = layout === "grid";
-    const isScroll =
-      layout === "horizontal-scroll" || layout === "vertical-scroll";
-    const align = (c.chip_area_align || "start").toString().toLowerCase();
-    const chipFormat = (c.chip_style || "inline").toString().toLowerCase();
-    const bgStyle = c.card_background_style || "frosted",
-      bgActive = !!c.chip_area_background;
-    const sf = (key, label, placeholder) =>
-      html`<div class="css-field">
-        <span class="css-field-label">${t(label)}</span>
-        <input
-          type="text"
-          placeholder=${t(placeholder)}
-          data-field=${key}
-          .value=${String(c[key] || "")}
-          @change=${this._onRawFieldChange}
-        />
-      </div>`;
-    const layoutIcon = {
-      wrap: svg`<rect x="2" y="4" width="10" height="6" rx="2"/><rect x="15" y="4" width="10" height="6" rx="2"/><rect x="28" y="4" width="10" height="6" rx="2"/><rect x="2" y="14" width="10" height="6" rx="2"/>`,
-      grid: svg`<rect x="2" y="4" width="12" height="6" rx="2"/><rect x="16" y="4" width="12" height="6" rx="2"/><rect x="30" y="4" width="12" height="6" rx="2"/><rect x="2" y="14" width="12" height="6" rx="2"/><rect x="16" y="14" width="12" height="6" rx="2"/>`,
-      "horizontal-scroll": svg`<rect x="2" y="10" width="10" height="6" rx="2"/><rect x="15" y="10" width="10" height="6" rx="2"/><rect x="28" y="10" width="10" height="6" rx="2"/><rect x="41" y="10" width="3" height="6" rx="1"/>`,
-      "vertical-scroll": svg`<rect x="16" y="2" width="12" height="6" rx="2"/><rect x="16" y="10" width="12" height="6" rx="2"/><rect x="16" y="18" width="12" height="3" rx="1"/>`,
-    };
-    const areaContent = html`<div class="chip-area-top">
-        ${this._renderPositionGrid(
-          "chip_area_position",
-          POSITION_GRIDS.chip_area_position,
-        )}
-        <div class="chip-area-layout">
-          <div class="grid-picker-label">${t(LABELS.chip_area_layout)}</div>
-          <div class="layout-picker" role="radiogroup">
-            ${OPT.chip_area_layout.map(
-              (o) =>
-                html`<button
-                  type="button"
-                  role="radio"
-                  class=${layout === o.value ? "active" : ""}
-                  data-field="chip_area_layout"
-                  data-value=${o.value}
-                  @click=${this._onSegmentedFieldSelect}
-                >
-                  <svg viewBox="0 0 44 24" aria-hidden="true">
-                    ${layoutIcon[o.value]}
-                  </svg>
-                  <span>${t(o.label)}</span>
-                </button>`,
-            )}
-          </div>
-        </div>
-      </div>
-      ${isGrid
-        ? this._renderSlider(
-            "chip_area_columns",
-            LABELS.chip_area_columns,
-            1,
-            12,
-            1,
-          )
-        : ""}
-      ${isScroll
-        ? this._renderSlider(
-            "chip_area_scroll_count",
-            LABELS.chip_area_scroll_count,
-            1,
-            10,
-            1,
-          )
-        : ""}
-      <div class="settings-group">
-        <div class="settings-group-label">${t(LABELS.chip_style)}</div>
-        <div class="segmented" role="radiogroup" aria-label=${t("Chip style")}>
-          ${[
-            { value: "inline", label: "Inline" },
-            { value: "stacked", label: "Stacked" },
-            { value: "vertical", label: "Vertical" },
-          ].map(
-            (o) =>
-              html`<button
-                type="button"
-                role="radio"
-                class=${chipFormat === o.value ? "active" : ""}
-                data-field="chip_style"
-                data-value=${o.value}
-                @click=${this._onSegmentedFieldSelect}
-              >
-                ${t(o.label)}
-              </button>`,
-          )}
-        </div>
-      </div>
-      <div class="settings-group">
-        <div class="settings-group-label">${t("Chip background")}</div>
-        <div class="segmented" role="radiogroup" aria-label=${t("Background")}>
-          <button
-            type="button"
-            role="radio"
-            class=${!bgActive ? "active" : ""}
-            data-bg-mode="off"
-            @click=${this._onChipAreaBackgroundModeSelect}
-          >
-            ${t("Off")}
-          </button>
-          ${[
-            { value: "frosted", label: "Frosted" },
-            { value: "contrast", label: "Contrast" },
-            { value: "theme", label: "Theme" },
-          ].map(
-            (o) =>
-              html`<button
-                type="button"
-                role="radio"
-                class=${bgActive && bgStyle === o.value ? "active" : ""}
-                data-bg-mode=${o.value}
-                @click=${this._onChipAreaBackgroundModeSelect}
-              >
-                ${t(o.label)}
-              </button>`,
-          )}
-        </div>
-        <div class="composite-helper">${t(HELPERS.card_background_style)}</div>
-      </div>`;
-    const fineContent = html`<div class="settings-group">
-        <div class="section-title">${t("Size")}</div>
-        <div class="css-field-row cols-2">
-          ${sf("chip_area_width", LABELS.chip_area_width, "auto")}
-          ${isScroll
-            ? sf("chip_area_height", LABELS.chip_area_height, "auto")
-            : ""}
-        </div>
-      </div>
-      <div class="settings-group">
-        <div class="section-title">${t("Arrangement")}</div>
-        <div class="field-group">
-          ${this._renderToggleGroup([
-            { key: "chip_area_grouped", label: LABELS.chip_area_grouped },
-            ...(isScroll
-              ? [
-                  {
-                    key: "chip_area_full_width",
-                    label: LABELS.chip_area_full_width,
-                  },
-                ]
-              : []),
-          ])}
-          ${c.chip_area_grouped === true
-            ? this._renderToggleGroup([
-                {
-                  key: "chip_area_separator",
-                  label: LABELS.chip_area_separator,
-                },
-              ])
-            : ""}
-        </div>
-        <div class="settings-group-label">${t("Content alignment")}</div>
-        <div
-          class="segmented"
-          role="radiogroup"
-          aria-label=${t("Content alignment")}
-          style="flex-wrap:nowrap"
-        >
-          ${OPT.chip_area_align.map(
-            (o) =>
-              html`<button
-                type="button"
-                role="radio"
-                class=${align === o.value ? "active" : ""}
-                data-field="chip_area_align"
-                data-value=${o.value}
-                @click=${this._onSegmentedFieldSelect}
-              >
-                ${t(o.label)}
-              </button>`,
-          )}
-        </div>
-      </div>
-      <div class="settings-group">
-        <div class="section-title">${t("Gaps")}</div>
-        <div class="css-field-row cols-2">
-          ${sf("chip_area_gap", LABELS.chip_area_gap, "8px")}
-          ${sf("chip_area_padding", LABELS.chip_area_padding, "0")}
-        </div>
-        <div class="css-field-row cols-2">
-          ${sf("chip_gap", LABELS.chip_gap, "6px")}
-          ${sf("chip_text_gap", LABELS.chip_text_gap, "0.35em")}
-        </div>
-      </div>
-      <div class="settings-group">
-        <div class="section-title">${t("Sizes")}</div>
-        <div class="css-field-row cols-2">
-          ${sf("chip_text_size", LABELS.chip_text_size, "auto")}
-          ${sf("chip_label_size", LABELS.chip_label_size, "auto")}
-        </div>
-        <div class="css-field-row cols-2">
-          ${sf("chip_icon_size", LABELS.chip_icon_size, "auto")}
-          ${sf("chip_icon_padding", LABELS.chip_icon_padding, "auto")}
-        </div>
-        <div class="css-field-row cols-2">
-          ${sf("chip_padding", LABELS.chip_padding, "auto")}
-        </div>
-      </div>
-      <div class="settings-group">
-        <div class="section-title">${t("Colors")}</div>
-        <div class="settings-group-label">${t(LABELS.chip_icon_background)}</div>
-        <div
-          class="segmented"
-          role="radiogroup"
-          aria-label=${t(LABELS.chip_icon_background)}
-        >
-          ${[
-            { value: undefined, label: "Default" },
-            { value: true, label: "On" },
-            { value: false, label: "Off" },
-          ].map(
-            (o) =>
-              html`<button
-                type="button"
-                role="radio"
-                class=${c.chip_icon_background === o.value ||
-                (o.value === undefined && c.chip_icon_background === undefined)
-                  ? "active"
-                  : ""}
-                data-field="chip_icon_background"
-                data-value=${o.value === undefined ? "" : String(o.value)}
-                data-value-type=${o.value === undefined ? "empty" : "boolean"}
-                @click=${this._onSegmentedFieldSelect}
-              >
-                ${t(o.label)}
-              </button>`,
-          )}
-        </div>
-        ${this._renderGlobalColorPicker(
-          "chip_background_color",
-          "Background color (all chips)",
-        )}
-        ${this._renderGlobalColorPicker(
-          "chip_icon_background_color",
-          "Icon background color (all chips)",
-        )}
-        ${c.chip_area_grouped === true && c.chip_area_background === true
-          ? this._renderGlobalColorPicker(
-              "chip_area_background_color",
-              "Container background color",
-            )
-          : ""}
-      </div>`;
+    const c = this._formData;
+    const chips = this._getChips();
+    const isOwn = this._ownChips().length > 0;
     const weather = (this._config && this._config.weather_entity) || "";
     const QUICK = [
-      {
-        label: "Temperature",
-        chip: { entity: weather, attribute: "temperature", icon: "mdi:thermometer" },
-      },
-      {
-        label: "Humidity",
-        chip: { entity: weather, attribute: "humidity", icon: "mdi:water-percent" },
-      },
-      {
-        label: "Wind",
-        chip: { entity: weather, attribute: "wind_speed", icon: "mdi:weather-windy" },
-      },
+      { label: "Temperature", chip: { attribute: "temperature", icon: "mdi:thermometer" } },
+      { label: "Humidity", chip: { attribute: "humidity", icon: "mdi:water-percent" } },
+      { label: "Wind", chip: { attribute: "wind_speed", icon: "mdi:weather-windy" } },
       {
         label: "Rain chance",
-        chip: {
-          entity: weather,
-          forecast: "daily",
-          attribute: "precipitation_probability",
-          icon: "mdi:umbrella-outline",
-        },
+        chip: { forecast: "daily", attribute: "precipitation_probability", icon: "mdi:umbrella-outline" },
       },
       {
         label: "Tomorrow",
-        chip: {
-          entity: weather,
-          forecast: "daily",
-          forecast_offset: 1,
-          attribute: "temperature",
-          sub_value_attribute: "templow",
-          icon: "weather",
-        },
+        chip: { forecast: "daily", forecast_offset: 1, attribute: "temperature", sub_value_attribute: "templow", icon: "weather" },
       },
     ];
-    return html`${this._formData.card_layout && !list.length
-        ? html`<div class="info">${t("The card shows the chips of its layout.")}</div>`
-        : this._formData.card_layout && !this._ownChips().length
-          ? html`<div class="info layout-chips-list">${t("These are the chips of the layout. Your first change makes them your own chips.")}</div>`
-        : this._formData.card_layout && this._formData.layout_chips === true
-          ? html`<div class="info">${t("The card also shows the chips of its layout, before your own.")}</div>`
-          : ""}
-      <div class="sensor-list ${this._ownChips().length ? "" : "from-layout"}" title=${this._ownChips().length ? "" : t("From the layout")}>
-        ${list.map((chip, idx) => this._renderChipRow(chip, idx, list.length))}
+    // With a layout: whose chips are these?
+    let origin = "";
+    if (c.card_layout && !chips.length) origin = html`<div class="info">${t("The card shows the chips of its layout.")}</div>`;
+    else if (c.card_layout && !isOwn)
+      origin = html`<div class="info layout-chips-list">${t("These are the chips of the layout. Your first change makes them your own chips.")}</div>`;
+    else if (c.card_layout && c.layout_chips === true)
+      origin = html`<div class="info">${t("The card also shows the chips of its layout, before your own.")}</div>`;
+    const curve = [{ name: "forecast_curve", selector: { select: { mode: "dropdown", options: tOpts(OPT.forecast_curve) } } }];
+    return html`${origin}
+      <div class="sensor-list ${isOwn ? "" : "from-layout"}" title=${isOwn ? "" : t("From the layout")}>
+        ${chips.map((chip, idx) => this._renderChipRow(chip, idx, chips.length))}
       </div>
-      <button type="button" class="add-chip-btn" @click=${this._addChip}>
-        <ha-icon icon="mdi:plus"></ha-icon> <span>${t("Add chip")}</span>
-      </button>
+      ${addButton("Add chip", this._addChip, { className: "add-chip-btn" })}
       ${weather
         ? html`<div class="quick-add">
             <span class="quick-add-label">${t("Quick add:")}</span>
             ${QUICK.map(
-              (q) =>
-                html`<button
-                  type="button"
-                  class="quick-add-btn"
-                  @click=${() =>
-                    this._addQuickChip({ name: t(q.label), ...q.chip })}
-                >
-                  <ha-icon icon="mdi:plus"></ha-icon>${t(q.label)}
-                </button>`,
+              ({ label, chip }) => html`<button
+                type="button"
+                class="quick-add-btn"
+                @click=${() => this._addQuickChip({ name: t(label), entity: weather, ...chip })}
+              >
+                ${haIcon("mdi:plus")}${t(label)}
+              </button>`,
             )}
           </div>`
         : ""}
@@ -6849,7 +2887,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
             "chip_area",
             "Where the chips sit and how they line up: in a row, in a grid with columns or as a strip that scrolls. Style, size and background apply to all chips; single chips can change them under Look.",
             "chips.html#row-options",
-          )}${areaContent}`,
+          )}${this._renderAreaOne()}`,
       )}
       ${this._hasAreaTwo()
         ? this._renderGroup(
@@ -6858,60 +2896,112 @@ class AtmosphericWeatherCardEditor extends LitElement {
                 "chip_area_2",
                 "A second place for chips with its own position and layout, for example the values at the top and the forecast at the bottom. A chip moves here under Position.",
                 "chips.html#chip-area-2",
-              )}${this._renderAreaTwo(layoutIcon)}`,
+              )}${this._renderAreaTwo()}`,
           )
-        : html`<button type="button" class="add-card-btn add-area-two" @click=${this._addAreaTwo}>
-            <ha-icon icon="mdi:plus"></ha-icon>
-            <span>${t("Add second chip area")}</span>
-          </button>`}
+        : addButton("Add second chip area", this._addAreaTwo, { className: "add-card-btn add-area-two" })}
       ${this._renderGroup(
         "Temperature curve",
         html`${this._renderIntro(
             "forecast_curve",
             "Draws the temperature as a curve over the forecast chips of a chip area that show the temperature, at least two of them.",
             "chips.html#forecast-curve",
-          )}${this._curveUsable()
-            ? this._renderForm([
-                {
-                  name: "forecast_curve",
-                  selector: { select: { mode: "dropdown", options: tOpts(OPT.forecast_curve) } },
-                },
-              ])
-            : html`<div class="info curve-unused">
-                  ${t("Not shown on this card: the curve needs at least two forecast chips with the temperature in a chip row, like the next hours of the Panel layout.")}
-                </div>
-                <ha-form
-                  .hass=${this.hass}
-                  .data=${this._formData}
-                  .schema=${[{ name: "forecast_curve", selector: { select: { mode: "dropdown", options: tOpts(OPT.forecast_curve) } } }]}
-                  .computeLabel=${this._computeLabel}
-                  .disabled=${true}
-                  @value-changed=${this._valueChanged}
-                ></ha-form>`}
-          ${this._formData.forecast_curve && this._curveUsable()
-            ? this._renderSlider(
-                "forecast_curve_height",
-                t(LABELS.forecast_curve_height),
-                24,
-                120,
-                2,
-                t(HELPERS.forecast_curve_height),
-              )
+          )}
+          ${this._curveUsable()
+            ? ""
+            : box(
+                "composite-helper curve-unused",
+                t("Not shown on this card: the curve needs at least two forecast chips with the temperature in a chip row, like the next hours of the Panel layout."),
+              )}
+          ${this._curveUsable() || (this._config && this._config.forecast_curve) ? this._renderForm(curve) : ""}
+          ${c.forecast_curve && this._curveUsable()
+            ? this._renderSlider("forecast_curve_height", LABELS.forecast_curve_height, 24, 120, 2, HELPERS.forecast_curve_height)
             : ""}`,
       )}
-      ${this._renderDisclosure("Fine tuning (gaps, sizes, colors)", fineContent)}
-      <div class="tip-box">
-        <ha-icon icon="mdi:lightbulb-outline"></ha-icon>
-        <span
-          >${t("SVG icons:")}
-          <a
-            href="${DOCS_URL}docs/guides.html#weather-icons"
-            target="_blank"
-            rel="noopener"
-            >${t("How to add them")}</a
-          ></span
-        >
-      </div>`;
+      ${this._renderDisclosure("Fine tuning (gaps, sizes, colors)", this._renderChipDetails())}`;
+  }
+  // The way the first chip area lines up its chips.
+  _areaLayout() {
+    const layout = trimmed(this._formData.chip_area_layout || "wrap").toLowerCase();
+    return { layout, scrolls: layout === "horizontal-scroll" || layout === "vertical-scroll" };
+  }
+  _renderAreaOne() {
+    const c = this._formData;
+    const { layout, scrolls } = this._areaLayout();
+    const pickBackground = (value) =>
+      this._patch(value === "off" ? { chip_area_background: false } : { chip_area_background: true, card_background_style: value });
+    return html`<div class="chip-area-top">
+        ${this._renderPositionGrid("chip_area_position")}
+        ${layoutChoice(layout, (value) => this._updateField("chip_area_layout", value), { field: "chip_area_layout" })}
+      </div>
+      ${layout === "grid" ? this._renderSlider("chip_area_columns", LABELS.chip_area_columns, 1, 12, 1) : ""}
+      ${scrolls ? this._renderSlider("chip_area_scroll_count", LABELS.chip_area_scroll_count, 1, 10, 1) : ""}
+      ${group(
+        LABELS.chip_style,
+        choice(CHIP_STYLES, {
+          current: trimmed(c.chip_style || "inline").toLowerCase(),
+          pick: (value) => this._updateField("chip_style", value),
+          label: "Chip style",
+          field: "chip_style",
+        }),
+      )}
+      ${group(
+        "Chip background",
+        html`${choice(BACKGROUNDS, {
+            current: c.chip_area_background ? c.card_background_style || "frosted" : "off",
+            pick: pickBackground,
+            label: "Background",
+          })}
+          <div class="composite-helper">${t(HELPERS.card_background_style)}</div>`,
+      )}`;
+  }
+  _renderChipDetails() {
+    const c = this._formData;
+    const { scrolls } = this._areaLayout();
+    const text = (field, placeholder = "auto") =>
+      textField(LABELS[field] || field, c[field] || "", placeholder, (value) => this._updateField(field, value), { field });
+    const toggles = (...keys) => this._renderToggleGroup(keys.map((key) => ({ key, label: LABELS[key] })));
+    const iconFills = [["Default"], ["On", true], ["Off", false]].map(([label, value]) => ({ label, value }));
+    return html`${titled("Size", fieldPair(text("chip_area_width"), scrolls ? text("chip_area_height") : ""))}
+      ${titled(
+        "Arrangement",
+        html`<div class="field-group">
+            ${toggles("chip_area_grouped", ...(scrolls ? ["chip_area_full_width"] : []))}
+            ${c.chip_area_grouped === true ? toggles("chip_area_separator") : ""}
+          </div>
+          <div class="settings-group-label">${t("Content alignment")}</div>
+          ${choice(OPT.chip_area_align, {
+            current: trimmed(c.chip_area_align || "start").toLowerCase(),
+            pick: (value) => this._updateField("chip_area_align", value),
+            label: "Content alignment",
+            field: "chip_area_align",
+            oneLine: true,
+          })}`,
+      )}
+      ${titled(
+        "Gaps",
+        html`${fieldPair(text("chip_area_gap", "8px"), text("chip_area_padding", "0"))}
+        ${fieldPair(text("chip_gap", "6px"), text("chip_text_gap", "0.35em"))}`,
+      )}
+      ${titled(
+        "Sizes",
+        html`${fieldPair(text("chip_text_size"), text("chip_label_size"))}
+        ${fieldPair(text("chip_icon_size"), text("chip_icon_padding"))} ${fieldPair(text("chip_padding"))}`,
+      )}
+      ${titled(
+        "Colors",
+        html`<div class="settings-group-label">${t(LABELS.chip_icon_background)}</div>
+          ${choice(iconFills, {
+            current: c.chip_icon_background,
+            pick: (value) => this._updateField("chip_icon_background", value),
+            label: LABELS.chip_icon_background,
+            field: "chip_icon_background",
+          })}
+          ${this._renderGlobalColorPicker("chip_background_color", "Background color (all chips)")}
+          ${this._renderGlobalColorPicker("chip_icon_background_color", "Icon background color (all chips)")}
+          ${c.chip_area_grouped === true && c.chip_area_background === true
+            ? this._renderGlobalColorPicker("chip_area_background_color", "Container background color")
+            : ""}`,
+      )}`;
   }
   _addQuickChip(chip) {
     const next = [...this._getChips(), chip];
@@ -6984,26 +3074,8 @@ class AtmosphericWeatherCardEditor extends LitElement {
     const perfButtons = (field, label, options) => {
       const v = val(field);
       const desc = (DESCS[field] && DESCS[field][v]) || "";
-      return html`<div class="settings-group">
-        <div class="settings-group-label">${t(label)}</div>
-        <div class="segmented" role="radiogroup" aria-label=${t(label)}>
-          ${options.map(
-            (o) =>
-              html`<button
-                type="button"
-                role="radio"
-                class=${v === o.value ? "active" : ""}
-                data-field=${field}
-                data-value=${String(o.value)}
-                data-value-type="number"
-                @click=${this._onSegmentedFieldSelect}
-              >
-                ${t(o.label)}
-              </button>`,
-          )}
-        </div>
-        ${desc ? html`<div class="composite-helper">${t(desc)}</div>` : ""}
-      </div>`;
+      const pick = (value) => this._updateField(field, value);
+      return group(label, choice(options, { current: v, pick, label, field }), desc ? box("composite-helper", t(desc)) : "");
     };
     return html`${this._renderIntro(
         "performance",
@@ -7012,22 +3084,10 @@ class AtmosphericWeatherCardEditor extends LitElement {
       )}
       <div class="grid-picker">
         <div class="grid-picker-label">${t(LABELS.perf_mode)}</div>
-        <div class="segmented">
-          ${[
-            { v: "low", l: "Low" },
-            { v: "default", l: "Default" },
-            { v: "ultra", l: "Ultra" },
-          ].map(
-            (o) =>
-              html`<button
-                type="button"
-                class=${matched === o.v ? "active" : ""}
-                @click=${() => onPreset(o.v)}
-              >
-                ${t(o.l)}
-              </button>`,
-          )}
-        </div>
+        ${choice(
+          asOptions({ low: "Low", default: "Default", ultra: "Ultra" }),
+          { current: matched, pick: onPreset, label: LABELS.perf_mode },
+        )}
         <div class="composite-helper">
           ${matched === "custom"
             ? t("Custom: you changed values of the preset.")
@@ -7134,13 +3194,13 @@ class AtmosphericWeatherCardEditor extends LitElement {
       (c) => chipArea(c) === 2 && String(c.position || "").toLowerCase() !== "custom",
     );
   }
-  _setAreaTwo(key, value) {
+  // Changes options of the second area; undefined or "" removes one.
+  _setAreaTwo(changes) {
     // The first own change starts from the layout's second area.
-    const a = this._config && this._config.chip_area_2 ? this._areaTwo() : { ...(this._layoutValues().chip_area_2 || {}) };
-    if (value === undefined || value === null || value === "" || value === false) delete a[key];
-    else a[key] = value;
+    const own = this._config && this._config.chip_area_2 ? this._areaTwo() : this._layoutValues().chip_area_2;
+    const next = Object.entries({ ...own, ...changes }).filter(([, value]) => value !== undefined && value !== "");
     // Kept while chips use it, even with nothing set.
-    this._patch({ chip_area_2: Object.keys(a).length ? a : { position: AREA2_DEFAULT_POSITION } });
+    this._patch({ chip_area_2: next.length ? Object.fromEntries(next) : { position: AREA2_DEFAULT_POSITION } });
   }
   _addAreaTwo = () => {
     this._patch({ chip_area_2: { position: AREA2_DEFAULT_POSITION } });
@@ -7155,140 +3215,67 @@ class AtmosphericWeatherCardEditor extends LitElement {
     });
     this._patch(chips.length ? { chips } : {}, { strip: ["chip_area_2"] });
   };
-  _renderAreaTwo(layoutIcon) {
-    const fromLayout = !(this._config && this._config.chip_area_2) && !!this._layoutValues().chip_area_2;
-    const a = fromLayout ? { ...this._layoutValues().chip_area_2 } : this._areaTwo();
-    const grid = PREPARED_POSITION_GRIDS.chip_area_position;
-    const pos = String(a.position || AREA2_DEFAULT_POSITION);
-    const current = grid.reverseMap[pos] || pos;
-    const layout = String(a.layout || CONFIG_DEFAULTS.chip_area_layout);
-    const style = String(a.style || this._formData.chip_style || CONFIG_DEFAULTS.chip_style);
-    const bgMode = a.background === true
-      ? String(a.background_style || this._formData.card_background_style || CONFIG_DEFAULTS.card_background_style)
-      : "off";
-    const field = (key, label, placeholder, type = "text") =>
-      html`<div class="css-field">
-        <span class="css-field-label">${t(label)}</span>
-        <input
-          type=${type}
-          min="1"
-          placeholder=${placeholder}
-          data-area-key=${key}
-          .value=${a[key] !== undefined ? String(a[key]) : ""}
-          @change=${(e) => {
-            const v = e.target.value.trim();
-            const n = type === "number" ? parseInt(v, 10) : v;
-            this._setAreaTwo(key, type === "number" ? (Number.isFinite(n) && n > 0 ? n : undefined) : v);
-          }}
-        />
-      </div>`;
+  _renderAreaTwo() {
+    const c = this._formData;
+    const layoutArea = this._layoutValues().chip_area_2;
+    const fromLayout = !(this._config && this._config.chip_area_2) && !!layoutArea;
+    const area = fromLayout ? layoutArea : this._areaTwo();
+    const layout = String(area.layout || CONFIG_DEFAULTS.chip_area_layout);
+    const background = area.background_style || c.card_background_style || CONFIG_DEFAULTS.card_background_style;
+    const text = (key, label, placeholder) =>
+      textField(label, area[key], placeholder, (value) => this._setAreaTwo({ [key]: value.trim() }), { areaKey: key });
+    const count = (key, label, placeholder) => {
+      const write = (value) => this._setAreaTwo({ [key]: parseInt(value, 10) > 0 ? parseInt(value, 10) : undefined });
+      return textField(label, area[key], placeholder, write, { type: "number", areaKey: key });
+    };
     return html`<div class="composite-helper">
         ${t("Chips with Chip area 2 in their Position tab sit here, with this place and look.")}
         ${fromLayout ? html` ${t("Grey values come from the layout.")}` : ""}
       </div>
       <div class=${fromLayout ? "from-layout-area" : ""}>
-      <div class="chip-area-top">
-        <div class="grid-picker">
-          <div class="grid-picker-label">${t(LABELS.chip_area_position)}</div>
-          <div class="grid-3x3 area-two-grid" role="radiogroup" aria-label=${t(LABELS.chip_area_position)}>
-            ${grid.cellsFlat.map((val) =>
-              val === null
-                ? html`<div class="grid-cell empty"></div>`
-                : html`<button
-                    type="button"
-                    role="radio"
-                    class="grid-cell ${current === val ? "active" : ""}"
-                    ?disabled=${grid.disabledSet.has(val)}
-                    title=${val}
-                    aria-label=${val}
-                    data-value=${grid.valueMap[val] || val}
-                    @click=${() => this._setAreaTwo("position", grid.valueMap[val] || val)}
-                  ></button>`,
-            )}
-          </div>
-        </div>
-        <div class="chip-area-layout">
-          <div class="grid-picker-label">${t(LABELS.chip_area_layout)}</div>
-          <div class="layout-picker area-two-layout" role="radiogroup">
-            ${OPT.chip_area_layout.map(
-              (o) =>
-                html`<button
-                  type="button"
-                  role="radio"
-                  class=${layout === o.value ? "active" : ""}
-                  data-value=${o.value}
-                  @click=${() => this._setAreaTwo("layout", o.value === CONFIG_DEFAULTS.chip_area_layout ? undefined : o.value)}
-                >
-                  <svg viewBox="0 0 44 24" aria-hidden="true">${layoutIcon[o.value]}</svg>
-                  <span>${t(o.label)}</span>
-                </button>`,
-            )}
-          </div>
-        </div>
-      </div>
-      <div class="css-field-row cols-2">
-        ${layout === "grid" ? field("columns", "Columns", "1", "number") : ""}
-        ${layout.endsWith("scroll") ? field("scroll_count", "Visible chips", "auto", "number") : ""}
-        ${field("gap", "Gap", "8px")}
-      </div>
-      <div class="settings-group">
-        <div class="settings-group-label">${t(LABELS.chip_style)}</div>
-        <div class="segmented area-two-style" role="radiogroup" aria-label=${t("Chip style")}>
-          ${[
-            { value: "inline", label: "Inline" },
-            { value: "stacked", label: "Stacked" },
-            { value: "vertical", label: "Vertical" },
-          ].map(
-            (o) =>
-              html`<button
-                type="button"
-                role="radio"
-                class=${style === o.value ? "active" : ""}
-                data-value=${o.value}
-                @click=${() => this._setAreaTwo("style", o.value)}
-              >
-                ${t(o.label)}
-              </button>`,
+        <div class="chip-area-top">
+          ${spotGrid(
+            LABELS.chip_area_position,
+            String(area.position || AREA2_DEFAULT_POSITION),
+            (position) => this._setAreaTwo({ position }),
+            { name: "area-two-grid" },
+          )}
+          ${layoutChoice(
+            layout,
+            (value) => this._setAreaTwo({ layout: value === CONFIG_DEFAULTS.chip_area_layout ? undefined : value }),
+            { name: "area-two-layout" },
           )}
         </div>
+        ${fieldPair(
+          layout === "grid" ? count("columns", "Columns", "1") : "",
+          layout.endsWith("scroll") ? count("scroll_count", "Visible chips", "auto") : "",
+          text("gap", "Gap", "8px"),
+        )}
+        ${group(
+          LABELS.chip_style,
+          choice(CHIP_STYLES, {
+            current: String(area.style || c.chip_style || CONFIG_DEFAULTS.chip_style),
+            pick: (style) => this._setAreaTwo({ style }),
+            label: "Chip style",
+            name: "area-two-style",
+          }),
+        )}
+        ${group(
+          "Chip background",
+          choice(BACKGROUNDS, {
+            current: area.background === true ? String(background) : "off",
+            pick: (value) =>
+              this._setAreaTwo(
+                value === "off"
+                  ? { background: undefined, background_style: undefined }
+                  : { background: true, background_style: value },
+              ),
+            label: "Background",
+            name: "area-two-bg",
+          }),
+        )}
       </div>
-      <div class="settings-group">
-        <div class="settings-group-label">${t("Chip background")}</div>
-        <div class="segmented area-two-bg" role="radiogroup" aria-label=${t("Background")}>
-          ${[
-            { value: "off", label: "Off" },
-            { value: "frosted", label: "Frosted" },
-            { value: "contrast", label: "Contrast" },
-            { value: "theme", label: "Theme" },
-          ].map(
-            (o) =>
-              html`<button
-                type="button"
-                role="radio"
-                class=${bgMode === o.value ? "active" : ""}
-                data-value=${o.value}
-                @click=${() => {
-                  const n = this._config && this._config.chip_area_2 ? this._areaTwo() : { ...(this._layoutValues().chip_area_2 || {}) };
-                  if (o.value === "off") {
-                    delete n.background;
-                    delete n.background_style;
-                  } else {
-                    n.background = true;
-                    n.background_style = o.value;
-                  }
-                  this._patch({ chip_area_2: Object.keys(n).length ? n : { position: AREA2_DEFAULT_POSITION } });
-                }}
-              >
-                ${t(o.label)}
-              </button>`,
-          )}
-        </div>
-      </div>
-      </div>
-      <button type="button" class="add-card-btn remove-area-two" @click=${this._removeAreaTwo}>
-        <ha-icon icon="mdi:minus"></ha-icon>
-        <span>${t("Remove second chip area")}</span>
-      </button>`;
+      ${addButton("Remove second chip area", this._removeAreaTwo, { iconName: "mdi:minus", className: "add-card-btn remove-area-two" })}`;
   }
   _renderGroup(title, body) {
     return html`<div class="editor-group">
@@ -7307,8 +3294,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
           aria-expanded=${open ? "true" : "false"}
           @click=${this._onHelpToggle}
         >
-          <ha-icon icon="mdi:information-outline"></ha-icon>
-          <span>${t("Help")}</span>
+          ${haIcon("mdi:information-outline")} ${caption("", "Help")}
         </button>
       </div>
       ${open
@@ -7339,12 +3325,9 @@ class AtmosphericWeatherCardEditor extends LitElement {
       @toggle=${this._onSectionToggle}
     >
       <summary>
-        <span class="section-icon"><ha-icon icon=${icon}></ha-icon></span>
-        <span class="section-text">
-          <span class="section-name">${t(title)}</span>
-          <span class="section-sub">${t(sub)}</span>
-        </span>
-        <ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
+        <span class="section-icon">${haIcon(icon)}</span>
+        <span class="section-text">${caption("section-name", title)} ${caption("section-sub", sub)}</span>
+        ${haIcon("mdi:chevron-down", { className: "chevron" })}
       </summary>
       <div class="section-body">
         ${SECTION_HELP[id] ? this._renderIntro(id, ...SECTION_HELP[id]) : ""}${body}
@@ -7412,8 +3395,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
               class="layout-tile ${current === o.value ? "active" : ""}"
               data-field="card_layout"
               data-value=${o.value}
-              data-value-type=${o.value ? "string" : "empty"}
-              @click=${this._onSegmentedFieldSelect}
+              @click=${() => this._pickLayout(o.value)}
             >
               <span class="layout-art"
                 ><svg viewBox="0 0 48 36" aria-hidden="true">${o.art}</svg></span
@@ -7422,21 +3404,16 @@ class AtmosphericWeatherCardEditor extends LitElement {
                 <span class="layout-name">${t(o.title)}</span>
                 <span class="layout-desc">${t(o.desc)}</span>
               </span>
-              ${current === o.value
-                ? html`<ha-icon class="layout-check" icon="mdi:check-circle"></ha-icon>`
-                : ""}
+              ${current === o.value ? haIcon("mdi:check-circle", { className: "layout-check" }) : ""}
             </button>`,
         )}
       </div>
       ${this._renderLayoutNotices(current)}
-      <div class="tip-box">
-        <ha-icon icon="mdi:lightbulb-outline"></ha-icon>
-        <span
-          >${t(
-            "Picking a layout resets your own values for its look: size, image placement and the chip row. Your chips stay. Values you change afterwards win over the layout.",
-          )}</span
-        >
-      </div>`;
+      ${tip(
+        t(
+          "Picking a layout resets your own values for its look: size, image placement and the chip row. Your chips stay. Values you change afterwards win over the layout.",
+        ),
+      )}`;
   }
   _renderLayoutNotices(current) {
     const s = this._layoutSwitch;
@@ -7501,13 +3478,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
       .expanded=${this._openPanel === id}
       @expanded-changed=${this._onPanelExpandedChanged}
     >
-      <div slot="header" class="panel-header">
-        <ha-icon icon=${icon}></ha-icon>
-        <div class="panel-title">
-          <span>${t(title)}</span>
-          <span class="panel-sub">${t(sub)}</span>
-        </div>
-      </div>
+      <div class="panel-header" slot="header">${haIcon(icon)} ${box("panel-title", caption("", title), caption("panel-sub", sub))}</div>
       ${body}
     </ha-expansion-panel>`;
   }
@@ -7558,14 +3529,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
     });
     // Closed when the editor opens, also with sensors set: most visits are a
     // quick change elsewhere. Once opened it stays open while you edit.
-    return html`<details class="disclosure own-sensors">
-      <summary>
-        <ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>
-        <ha-icon icon="mdi:weather-cloudy-arrow-right"></ha-icon>
-        <span>${t("Your own sensors (optional)")}</span>
-      </summary>
-      <div class="disclosure-body">
-        ${this._renderIntro(
+    const content = html`        ${this._renderIntro(
           "own_sensors",
           "Each sensor replaces one value of the weather entity: rain sets the amount of rain and snow, wind moves the sky and the compass, temperature, humidity and dew point bring mist, cloud cover and visibility shape the clouds and the haze.",
           "weather-data.html#your-own-sensors",
@@ -7577,9 +3541,8 @@ class AtmosphericWeatherCardEditor extends LitElement {
           fields.map((f) =>
             picker(f, f === "precipitation_entity" ? this._precipitationSensors() : this._ownSensors(f)),
           ),
-        )}
-      </div>
-    </details>`;
+        )}`;
+    return fold("Your own sensors (optional)", content, "mdi:weather-cloudy-arrow-right", "own-sensors");
   }
   _setColorMode(mode) {
     this._valueChanged({
@@ -7604,25 +3567,10 @@ class AtmosphericWeatherCardEditor extends LitElement {
       ${this._renderGroup(
         "Position & size",
         html`<div class="settings-group">
-            <div class="segmented" role="radiogroup">
-              ${[
-                { v: "fixed", l: "Fixed" },
-                { v: "dynamic_sun", l: "Moving sun" },
-                { v: "dynamic_both", l: "Moving sun & moon" },
-              ].map(
-                (o) =>
-                  html`<button
-                    type="button"
-                    role="radio"
-                    class=${mode === o.v ? "active" : ""}
-                    data-field="celestial_position"
-                    data-value=${o.v}
-                    @click=${this._onSegmentedFieldSelect}
-                  >
-                    ${t(o.l)}
-                  </button>`,
-              )}
-            </div>
+            ${choice(
+              asOptions({ fixed: "Fixed", dynamic_sun: "Moving sun", dynamic_both: "Moving sun & moon" }),
+              { current: mode, pick: (value) => this._updateField("celestial_position", value), field: "celestial_position" },
+            )}
             <div class="composite-helper">
               ${t(
                 "“Moving” follows the real position of the sun throughout the day.",
@@ -7631,10 +3579,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
           </div>
           ${mode === "fixed" || mode === "dynamic_sun"
             ? html`<div class="field-group">
-                ${this._renderPositionGrid(
-                  "celestial_alignment",
-                  POSITION_GRIDS.celestial_alignment,
-                )}
+                ${this._renderPositionGrid("celestial_alignment")}
                 ${this._renderCelestialOffsetPicker()}
               </div>`
             : ""}
@@ -7671,28 +3616,14 @@ class AtmosphericWeatherCardEditor extends LitElement {
         "mdi:palette-outline",
         "Colors",
         "Light or dark look and color filters",
-        html`<div class="settings-group">
-            <div class="settings-group-label">${t("Color mode")}</div>
-            <div class="segmented" role="radiogroup" aria-label=${t("Color mode")}>
-              ${OPT.color_mode.map(
-                (o) =>
-                  html`<button
-                    type="button"
-                    role="radio"
-                    class=${c._color_mode === o.value ? "active" : ""}
-                    @click=${() => this._setColorMode(o.value)}
-                  >
-                    ${t(o.short)}
-                  </button>`,
-              )}
-            </div>
-            <div class="composite-helper">
-              ${t(
-                (OPT.color_mode.find((o) => o.value === c._color_mode) || {})
-                  .label || "",
-              )}
-            </div>
-          </div>
+        html`${group(
+            "Color mode",
+            choice(
+              Object.entries(COLOR_MODES).map(([value, { name }]) => ({ value, label: name })),
+              { current: c._color_mode, pick: (mode) => this._setColorMode(mode), label: "Color mode" },
+            ),
+            box("composite-helper", t(COLOR_MODES[c._color_mode].about)),
+          )}
           ${c._color_mode === "entity"
             ? this._renderForm([
                 { name: "theme_entity", selector: { entity: {} } },
@@ -7744,7 +3675,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
         "tap",
         "mdi:gesture-tap",
         "Tap action",
-        "What happens when the card is tapped",
+        "What a tap on the card opens or does",
         this._renderForm([
           { name: "card_tap_action", selector: { ui_action: {} } },
         ]),
@@ -7790,23 +3721,18 @@ class AtmosphericWeatherCardEditor extends LitElement {
         "Light & clouds",
         "Blue and golden hour, sun rays, haze, mist and frost",
         html`${effectsOff
-            ? html`<div class="info">
-                ${t(
+            ? box(
+                "info",
+                t(
                   "Effect Quality is Off: sun rays, haze, ground mist and frost are not drawn. Blue hour, golden hour and cloud amount still work.",
-                )}
-              </div>`
+                ),
+              )
             : ""}
-          <div class="toggle-group">
-            ${[
-              "effect_blue_hour",
-              "effect_golden_hour",
-              "effect_sun_rays",
-              "effect_haze",
-              "effect_ground_mist",
-              "effect_frost",
-              "effect_cloud_coverage",
-            ].map((k) => this._renderSwitch(k, true))}
-          </div>`,
+          ${switches(
+            ...["blue_hour", "golden_hour", "sun_rays", "haze", "ground_mist", "frost", "cloud_coverage"].map((name) =>
+              this._renderSwitch(`effect_${name}`, true),
+            ),
+          )}`,
       )}
       ${this._section(
         "wind",
@@ -7814,33 +3740,16 @@ class AtmosphericWeatherCardEditor extends LitElement {
         "Wind",
         "Wind lines, leaves and the compass",
         html`<div class="settings-group">
-            <div class="settings-group-label">${t(LABELS.wind_style)}</div>
-            <div
-              class="segmented"
-              role="radiogroup"
-              aria-label=${t(LABELS.wind_style)}
-            >
-              ${[
-                { v: "lines", l: "Wind lines" },
-                { v: "flow", l: "Flow field" },
-                { v: "leaves", l: "Leaves" },
-                { v: "off", l: "Off" },
-              ].map(
-                (o) =>
-                  html`<button
-                    type="button"
-                    role="radio"
-                    class=${(cfg.wind_style || "lines") === o.v
-                      ? "active"
-                      : ""}
-                    data-field="wind_style"
-                    data-value=${o.v}
-                    @click=${this._onSegmentedFieldSelect}
-                  >
-                    ${t(o.l)}
-                  </button>`,
-              )}
-            </div>
+            ${heading(LABELS.wind_style)}
+            ${choice(
+              asOptions({ lines: "Wind lines", flow: "Flow field", leaves: "Leaves", off: "Off" }),
+              {
+                current: cfg.wind_style || "lines",
+                pick: (value) => this._updateField("wind_style", value),
+                label: LABELS.wind_style,
+                field: "wind_style",
+              },
+            )}
             <div class="composite-helper">${t(HELPERS.wind_style)}</div>
           </div>
           ${cfg.wind_style === "leaves"
@@ -7925,16 +3834,8 @@ class AtmosphericWeatherCardEditor extends LitElement {
         "mdi:weather-night",
         "Night sky",
         "Stars, shooting stars and comets",
-        html`${effectsOff
-            ? html`<div class="info">
-                ${t(
-                  "Effect Quality is Off, so there are no shooting stars or comets.",
-                )}
-              </div>`
-            : ""}
-          <div class="toggle-group">
-            ${this._renderSwitch("effect_shooting_stars", true)}
-          </div>
+        html`${effectsOff ? box("info", t("Effect Quality is Off, so there are no shooting stars or comets.")) : ""}
+          ${switches(this._renderSwitch("effect_shooting_stars", true))}
           ${c.effect_shooting_stars !== false
             ? html`<div class="indent">
                 ${this._renderSlider(
@@ -8154,10 +4055,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
             "Placement",
             "Where the image sits and how big it is",
             html`<div class="image-place">
-                ${this._renderPositionGrid(
-                  "image_alignment",
-                  POSITION_GRIDS.image_alignment,
-                )}
+                ${this._renderPositionGrid("image_alignment")}
                 <div class="image-preview" aria-hidden="true">
                   <div
                     class="image-preview-img v-${vPos} h-${hPos}"
@@ -8246,10 +4144,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
         "Add any Home Assistant card, for example an entities or history card. The cards are shown on top of the sky. Grids and stacks work too.",
         "appearance.html#embedded-cards",
       )}
-      ${this._renderPositionGrid(
-        "custom_cards_position",
-        POSITION_GRIDS.custom_cards_position,
-      )}
+      ${this._renderPositionGrid("custom_cards_position")}
       ${this._renderCustomCardsEditor()}
       ${this._renderDisclosure(
         "Advanced options",
@@ -8269,7 +4164,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
           type="button"
           class="inline-action-btn"
           data-field="card_hide_text"
-          @click=${this._onClearFieldClick}
+          @click=${() => this._updateField("card_hide_text", undefined)}
         >
           ${t("Show again")}
         </button>
@@ -8321,7 +4216,7 @@ class AtmosphericWeatherCardEditor extends LitElement {
         "sky",
         "mdi:weather-partly-cloudy",
         "Sky & weather",
-        "Sun and moon, light, wind, rain and snow, night sky, birds, seasons",
+        "Sun, moon, wind, rain, night and seasons",
         this._renderSkyPanel(),
       )}
       ${this._panel(
@@ -8359,6 +4254,6 @@ export const EDITOR_TEXT_TABLES = Object.freeze({
 if (!customElements.get("atmo-weather-card-editor")) {
   customElements.define(
     "atmo-weather-card-editor",
-    AtmosphericWeatherCardEditor,
+    AtmoWeatherCardEditor,
   );
 }
