@@ -1,4 +1,4 @@
-/* Atmo Weather Card 2026.12
+/* Atmo Weather Card 2026.12.1
  * Copyright (c) 2026 whyisthisbroken
  * MIT License, https://github.com/whyisthisbroken/atmo-weather-card/blob/main/LICENSE
  */
