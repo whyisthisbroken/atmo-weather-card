@@ -143,8 +143,11 @@ export function adjustParams(params, data) {
   }
   if (data.precipitation != null) {
     const mm = Math.max(0, data.precipitation);
+    // A rain gauge at 0 means a dry card. Snow and sleet keep the usual amount
+    // of the weather state: unheated gauges report 0 while it snows.
     if (p.type === "rain")
-      p.count = Math.round(clamp(40 + 30 * mm, 40, 280) / 10) * 10;
+      p.count = mm > 0 ? Math.round(clamp(40 + 30 * mm, 40, 280) / 10) * 10 : 0;
+    else if (mm === 0) return p;
     else if (p.type === "snow")
       p.count = Math.round(clamp(20 + 20 * mm, 20, 150) / 10) * 10;
     // Sleet is half rain, half snow (see precipCounts), so it sits between both.

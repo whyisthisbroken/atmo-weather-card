@@ -132,12 +132,6 @@ const byNight = () => {
 $("fly").addEventListener("click", () => {
   if (config.seasonal_flyovers === false) return toast("“Sleigh and witch” is switched off in the editor.");
   byNight();
-  // They stay at home in rain, snow and storm.
-  if (["rainy", "pouring", "lightning", "lightning-rainy", "hail", "snowy", "snowy-rainy", "fog", "cloudy"].includes(state.condition)) {
-    state.condition = "partlycloudy";
-    update();
-    toast("Set to partly cloudy: they only fly under a clear sky.");
-  }
   card._sleigh = null;
   card._forceSleigh = true;
 });

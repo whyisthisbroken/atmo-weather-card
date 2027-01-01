@@ -7,6 +7,7 @@ import {
   applySeasons,
   datePartsAt,
   drawFireworks,
+  drawSeasonAir,
   drawSeasonFront,
   drawSeasonSky,
   seasonAt,
@@ -127,6 +128,12 @@ function recorder() {
   return { ctx, calls };
 }
 
+// Both season layers of one frame: behind and in front of the clouds.
+function drawSeason(card) {
+  drawSeasonSky(card, recorder().ctx, 400, 200);
+  drawSeasonAir(card, recorder().ctx, 400, 200);
+}
+
 function fakeCard(config, extra = {}) {
   const card = {
     _isTimeNight: true,
@@ -174,34 +181,55 @@ test("the sleigh flies at night across the moon and is gone by day", () => {
   seedRandom(3);
   const card = fakeCard({ seasonal: "christmas" });
   card._forceSleigh = true;
-  drawSeasonSky(card, recorder().ctx, 400, 200);
+  drawSeason(card);
   assert.equal(card._sleigh.kind, "sleigh");
   // The moon stands right of the middle: it comes in on the right, passes
   // the moon first and then crosses the open sky to the left.
   assert.equal(card._sleigh.dir, -1);
-  for (let i = 0; i < 20; i++) drawSeasonSky(card, recorder().ctx, 400, 200);
+  for (let i = 0; i < 20; i++) drawSeason(card);
   assert.ok(card._sleigh.x < 400 + 80);
   card._isTimeNight = false;
-  drawSeasonSky(card, recorder().ctx, 400, 200);
+  drawSeason(card);
   assert.equal(card._sleigh, null);
 });
 
 test("the witch trails a green comet tail and has glowing eyes", () => {
   const card = fakeCard({ seasonal: "halloween" });
   card._forceSleigh = true;
-  for (let i = 0; i < 40; i++) drawSeasonSky(card, recorder().ctx, 400, 200);
+  for (let i = 0; i < 40; i++) drawSeason(card);
   assert.equal(card._sleigh.kind, "witch");
   assert.ok(card._sleigh.puffs.length > 40, "puffs of the tail");
   assert.ok(card._sleigh.dust.some((d) => d.green), "green sparks");
-  // No flyover with the switch off, and none in bad weather.
+  // No flyover with the switch off.
   const off = fakeCard({ seasonal: "halloween", seasonal_flyovers: false });
   off._forceSleigh = true;
-  drawSeasonSky(off, recorder().ctx, 400, 200);
+  drawSeason(off);
   assert.ok(!off._sleigh);
-  const stormy = fakeCard({ seasonal: "halloween" }, { _renderState: { isBadWeatherForComets: true } });
-  stormy._forceSleigh = true;
-  drawSeasonSky(stormy, recorder().ctx, 400, 200);
-  assert.ok(!stormy._sleigh);
+});
+
+test("the sleigh and the witch fly in front of the clouds in any weather", () => {
+  const moonlit = { sun: "below_horizon", dark: true };
+  for (const [seasonal, kind] of [["christmas", "sleigh"], ["halloween", "witch"]])
+    for (const weather of ["clear-night", "partlycloudy", "cloudy", "fog", "windy", "rainy", "pouring", "lightning-rainy", "snowy", "hail"]) {
+      const card = mountCard({ perf_mode: "ultra", seasonal }, makeHass({ weather, ...moonlit }));
+      runFrames(60);
+      card._sleigh = null;
+      card._forceSleigh = true;
+      runFrames(1);
+      assert.equal(card._sleigh && card._sleigh.kind, kind, weather + ": takes off");
+      // Its shape lands on the cloud layer, after the last cloud.
+      const { bg, mid } = card._ctxs;
+      const log = [];
+      const clouds = new Set([...card._clouds, ...card._fgClouds].map((c) => c._bakedCanvas).filter(Boolean));
+      mid.drawImage = (image) => clouds.has(image) && log.push("cloud");
+      mid.translate = (x) => x === card._sleigh.x && log.push("flyer");
+      bg.translate = (x) => x === card._sleigh.x && log.push("behind");
+      runFrames(1);
+      assert.ok(log.includes("flyer"), weather + ": drawn");
+      assert.ok(!log.includes("behind"), weather + ": not behind the clouds");
+      assert.equal(log.lastIndexOf("cloud") < log.indexOf("flyer"), true, weather + ": no cloud covers it");
+      card.remove();
+    }
 });
 
 test("the Christmas star shows at night only, and only with its switch on", () => {
@@ -222,6 +250,7 @@ test("fireworks: rockets climb, burst into sparks and the sky empties again", ()
   let sparks = 0;
   for (let i = 0; i < 200; i++) {
     drawSeasonSky(card, recorder().ctx, 400, 200);
+    drawSeasonAir(card, recorder().ctx, 400, 200);
     sparks = Math.max(sparks, card._fw.sparks.length);
   }
   assert.ok(sparks > 50, "bursts happened");
@@ -230,6 +259,46 @@ test("fireworks: rockets climb, burst into sparks and the sky empties again", ()
   card._isTimeNight = false;
   for (let i = 0; i < 400; i++) drawFireworks(card, recorder().ctx, 400, 200, 1);
   assert.equal(card._fw.rockets.length + card._fw.sparks.length, 0);
+});
+
+test("fireworks burst in front of the clouds in any weather and light them up", () => {
+  for (const weather of ["clear-night", "partlycloudy", "cloudy", "rainy", "pouring", "snowy", "fog", "lightning-rainy", "windy", "hail"]) {
+    const card = mountCard(
+      { perf_mode: "ultra", seasonal: "new_year" },
+      makeHass({ weather, sun: "below_horizon", dark: true }),
+    );
+    // What the sky and the cloud layer draw in a frame, in order.
+    const log = { bg: [], mid: [] };
+    for (const layer of ["bg", "mid"]) {
+      const ctx = card._ctxs[layer];
+      ctx.drawImage = (image) => log[layer].push({ image, mode: ctx.globalCompositeOperation });
+    }
+    runFrames(1);
+    card._fw.rockets.push({ x: 200, y: 80, vx: 0, vy: -0.3, g: 0.06, kind: "peony", colors: ["255,80,80", "255,190,150"], trail: [] });
+    runFrames(1);
+    assert.ok(card._fw.sparks.length > 0, weather + ": the rocket bursts");
+    log.bg.length = log.mid.length = 0;
+    runFrames(1);
+    const light = log.mid.findIndex((d) => d.mode === "color-dodge");
+    assert.ok(light >= 0, weather + ": its light falls on the clouds");
+    assert.ok(log.mid.length > light + 50, weather + ": the sparks follow");
+    const clouds = new Set([...card._clouds, ...card._fgClouds].map((c) => c._bakedCanvas).filter(Boolean));
+    if (weather === "rainy") assert.ok(clouds.size > 0, "clouds are there");
+    assert.ok(log.mid.slice(light).every((d) => !clouds.has(d.image)), weather + ": no cloud covers them");
+    assert.ok(log.bg.every((d) => d.mode !== "color-dodge"), weather + ": nothing behind the clouds");
+    card.remove();
+  }
+});
+
+test("no fireworks with the switch or the seasons off", () => {
+  for (const config of [{ seasonal: "new_year", seasonal_fireworks: false }, { seasonal: "off" }]) {
+    const card = fakeCard(config);
+    card._forceFirework = true;
+    const { ctx, calls } = recorder();
+    drawSeasonSky(card, ctx, 400, 200);
+    drawSeasonAir(card, ctx, 400, 200);
+    assert.ok(!card._fw);
+  }
 });
 
 test("the fireworks button queues a few rockets without timers", () => {

@@ -442,7 +442,7 @@ perf_fps: 30 # Ultra quality at 30 fps; the editor shows "Custom"</code></pre></
 <td data-label="Option" id="opt-wind_style" style="text-align:left"><code>wind_style</code></td>
 <td data-label="Type" style="text-align:left"><code>string</code></td>
 <td data-label="Default" id="opt-lines" style="text-align:left"><code>lines</code></td>
-<td data-label="Description" style="text-align:left">Wind display. <code>lines</code> draws long wind lines (left in the image), <code>flow</code> a field of short streaks (right), <code>leaves</code> blows leaves across the card, <code>off</code> hides it. Shown in windy weather, and in rain, hail or snow from 40 km/h.</td>
+<td data-label="Description" style="text-align:left">Wind display. <code>lines</code> draws long wind lines (left in the image), <code>flow</code> a field of short streaks (right), <code>leaves</code> blows leaves across the card, <code>off</code> hides it. Shown in windy weather, and in any weather from 30 km/h.</td>
 </tr>
 <tr>
 <td data-label="Option" id="opt-leaf_density" style="text-align:left"><code>leaf_density</code></td>
@@ -546,7 +546,7 @@ wind_compass_cardinal: false</code></pre></div><p>Chips can show the compass poi
     bearing_speed: true</code></pre></div><h3 id="rain--snow"><a class="anchor" href="#rain--snow" aria-hidden="true">#</a>Rain &amp; snow</h3>
 <p>Rain falls at a steady pace in long, soft drops. In a thunderstorm the sky is dark by day too, with heavy slate clouds, light rain and light text. Thin drops are fainter and read as farther away, and heavier weather has longer, faster drops: <code>pouring</code> more than <code>rainy</code>, thunderstorms in between. Part of the drops splash on the bottom edge of the card: the drop springs back in a small arc and two droplets fly out to the sides.</p>
 <p>Snow falls slowly in soft flakes. Small flakes are fainter and slower, so they read as farther away, and every flake swings gently like a pendulum while the wind slants its path. Part of the flakes settle on the bottom edge and melt away, and a thin edge of snow builds up there.</p>
-<p>The amount follows the weather state, or the <a href="weather-data.html#weather-data">rain sensor</a> when you set one (for rain, snow and sleet; hail keeps its own), and grows with the size of the card, so a wall panel is not sparse and a small tile not crowded. The two density options scale it on top.</p>
+<p>The amount follows the weather state, or the <a href="weather-data.html#weather-data">rain sensor</a> when you set one (for rain, snow and sleet; hail keeps its own). When the sensor reports 0, no rain falls. The amount grows with the size of the card, so a wall panel is not sparse and a small tile not crowded. The two density options scale it on top.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -723,7 +723,7 @@ fauna_plane_speed: 1.5 # Planes 50% faster</code></pre></div><h3 id="seasons"><a
 </thead>
 <tbody><tr>
 <td data-label="When" style="text-align:left">1 December to 6 January</td>
-<td data-label="What you see" style="text-align:left">Fairy lights along the top edge, and now and then on a clear night Santa&#39;s sleigh with his reindeer across the moon.</td>
+<td data-label="What you see" style="text-align:left">Fairy lights along the top edge, and now and then at night Santa&#39;s sleigh with his reindeer across the moon, in front of the clouds and in any weather.</td>
 </tr>
 <tr>
 <td data-label="When" style="text-align:left">24 and 25 December</td>
@@ -731,11 +731,11 @@ fauna_plane_speed: 1.5 # Planes 50% faster</code></pre></div><h3 id="seasons"><a
 </tr>
 <tr>
 <td data-label="When" style="text-align:left">31 December</td>
-<td data-label="What you see" style="text-align:left">A few rockets from 18:00, the big show from midnight for about a quarter of an hour, fading out until 01:00.</td>
+<td data-label="What you see" style="text-align:left">A few rockets from 18:00, the big show from midnight for about a quarter of an hour, fading out until 01:00. The rockets burst in front of the clouds in any weather, and their light colours the clouds and the haze.</td>
 </tr>
 <tr>
 <td data-label="When" style="text-align:left">25 to 31 October</td>
-<td data-label="What you see" style="text-align:left">Pumpkin lanterns along the top edge, and at night a witch with her cat on a broom, trailing a green comet tail.</td>
+<td data-label="What you see" style="text-align:left">Pumpkin lanterns along the top edge, and at night a witch with her cat on a broom, trailing a green comet tail, in front of the clouds and in any weather.</td>
 </tr>
 <tr>
 <td data-label="When" style="text-align:left">Meteor shower nights</td>
@@ -743,6 +743,8 @@ fauna_plane_speed: 1.5 # Planes 50% faster</code></pre></div><h3 id="seasons"><a
 </tr>
 </tbody></table></div>
 <p>A night counts until 06:00 the next morning, so the meteor shower of the 12th still runs at 02:00 on the 13th.</p>
+<p align="center"><img src="../images/seasons-fireworks.webp" alt="New Year's Eve under a cloudy sky: the fireworks burst in front of the clouds and colour them" width="560" /></p>
+
 <div class="table"><table>
 <thead>
 <tr>
@@ -774,7 +776,7 @@ fauna_plane_speed: 1.5 # Planes 50% faster</code></pre></div><h3 id="seasons"><a
 <td data-label="Option" id="opt-seasonal_flyovers" style="text-align:left"><code>seasonal_flyovers</code></td>
 <td data-label="Type" style="text-align:left"><code>boolean</code></td>
 <td data-label="Default" style="text-align:left"><code>true</code></td>
-<td data-label="Description" style="text-align:left">The sleigh at Christmas and the witch at Halloween, at night when the sky is clear.</td>
+<td data-label="Description" style="text-align:left">The sleigh at Christmas and the witch at Halloween, at night, in any weather.</td>
 </tr>
 <tr>
 <td data-label="Option" id="opt-seasonal_star" style="text-align:left"><code>seasonal_star</code></td>
@@ -786,7 +788,7 @@ fauna_plane_speed: 1.5 # Planes 50% faster</code></pre></div><h3 id="seasons"><a
 <td data-label="Option" id="opt-seasonal_fireworks" style="text-align:left"><code>seasonal_fireworks</code></td>
 <td data-label="Type" style="text-align:left"><code>boolean</code></td>
 <td data-label="Default" style="text-align:left"><code>true</code></td>
-<td data-label="Description" style="text-align:left">Fireworks on New Year&#39;s Eve, at night only.</td>
+<td data-label="Description" style="text-align:left">Fireworks on New Year&#39;s Eve, at night only, in any weather.</td>
 </tr>
 <tr>
 <td data-label="Option" id="opt-seasonal_meteors" style="text-align:left"><code>seasonal_meteors</code></td>

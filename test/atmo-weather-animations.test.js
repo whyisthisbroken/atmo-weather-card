@@ -1,3 +1,4 @@
+import { WEATHER_MAP } from "../src/atmo-weather-data.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -460,14 +461,20 @@ test("drawPlanes spawns a plane through the card factory", () => {
   assert.equal(card._planes.length, 1);
 });
 
-test("wind shows in windy weather and in rain, hail or snow once it is strong", () => {
+test("wind shows in windy weather, and in any weather from 30 km/h", () => {
   const card = (params, kmh, style = "lines") => ({ _params: params, _windKmh: kmh, _windStyle: style });
 
-  assert.equal(windDisplayActive(card({ flow: true }, 5)), true);
-  assert.equal(windDisplayActive(card({ flow: true }, 50, "off")), false);
-  assert.equal(windDisplayActive(card({ count: 300 }, STRONG_WIND_KMH)), true);
-  assert.equal(windDisplayActive(card({ count: 300 }, STRONG_WIND_KMH - 1)), false);
-  assert.equal(windDisplayActive(card({ count: 0, cloud: 30 }, 80)), false);
+  assert.equal(STRONG_WIND_KMH, 30);
+  assert.ok(windDisplayActive(card(WEATHER_MAP.windy, 5)), "windy at any speed");
+  for (const [state, params] of Object.entries(WEATHER_MAP)) {
+    for (const style of ["lines", "flow", "leaves"])
+      assert.equal(windDisplayActive(card(params, 30, style)), true, state + " " + style);
+    assert.equal(windDisplayActive(card(params, 29.9)), params.flow === true, state + " in less wind");
+    assert.equal(windDisplayActive(card(params, 90, "off")), false, state + " switched off");
+  }
+  // A rain gauge at 0 takes the drops away, not the wind.
+  assert.equal(windDisplayActive(card({ ...WEATHER_MAP.rainy, count: 0 }, 30)), true);
+  assert.equal(windDisplayActive(card(WEATHER_MAP.sunny, undefined)), false);
 });
 
 function windCard(extra = {}) {

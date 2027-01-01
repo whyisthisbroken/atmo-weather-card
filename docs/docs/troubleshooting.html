@@ -271,13 +271,13 @@
 <h4 id="rain-looks-too-light-or-too-heavy"><a class="anchor" href="#rain-looks-too-light-or-too-heavy" aria-hidden="true">#</a>Rain looks too light or too heavy</h4>
 <ol>
 <li>Without a precipitation sensor, the amount follows the weather state: <code>rainy</code> is moderate rain, <code>pouring</code> heavy rain. <code>rain_density</code> makes it more or less, see <a href="effects.html#rain--snow">Rain &amp; snow</a>.</li>
-<li>With <code>precipitation_entity</code> the measured amount sets it, from drizzle just above 0 mm/h to a downpour from about 8 mm/h.</li>
+<li>With <code>precipitation_entity</code> the measured amount sets it, from drizzle just above 0 mm/h to a downpour from about 8 mm/h. At 0 mm/h no rain falls, even if the weather state says <code>rainy</code>. Many gauges miss a fine drizzle or report it late, so the card can stay dry while it drizzles.</li>
 <li>The editor lists only sensors in mm/h or in/h. A sensor in mm (the amount of a whole day or hour) does not show up and cannot be used, because it is no rain rate.</li>
 <li>Snow uses the same sensor. Weather services measure snow as melted water, so their precipitation rate covers snow too. Most home rain gauges are not heated: snow stays in the funnel and only counts once it melts, so during snowfall they report 0 and the card shows the usual amount for the weather state. Use <code>snow_density</code> to set it, or a precipitation sensor from a weather service.</li>
 </ol>
 <h4 id="no-wind-lines-are-visible"><a class="anchor" href="#no-wind-lines-are-visible" aria-hidden="true">#</a>No wind lines are visible</h4>
 <ol>
-<li>Wind lines show in <code>windy</code> weather, and in rain, hail or snow from 40 km/h. In other weather there are none, even in strong wind.</li>
+<li>Wind lines show when the weather state is <code>windy</code>, and in any weather from a wind speed of 30 km/h. In less wind they only show while the state is <code>windy</code>.</li>
 <li>Check that <code>wind_style</code> is not <code>off</code>.</li>
 <li>Clouds, rain and snow still drift with the wind in every weather.</li>
 </ol>

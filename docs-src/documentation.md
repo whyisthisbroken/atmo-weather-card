@@ -13,7 +13,7 @@ These entities connect the card to Home Assistant. Only `weather_entity` is requ
 | **`weather_entity`** | `string` | —       | **Required.** The weather entity of your integration, like `weather.home`. The card takes the weather, the forecasts and every reading from it,       unless you set [your own sensors](#your-own-sensors) for single readings. See [Troubleshooting: Weather entity is unavailable or values look wrong](#weather-entity-is-unavailable-or-values-look-wrong).                    |
 | `sun_entity`         | `string` | —       | _Recommended._ Usually `sun.sun`. Switches between day and night and drives the golden hour, sunset colors, the blue hour, sun rays and the moving sun. Without it the card always shows day. How it also sets the card colors is explained in [Color Mode](#color-mode). |
 | `moon_phase_entity`  | `string` | —       | _Optional._ A moon phase sensor, for example `sensor.moon_phase` from the **Moon** integration. Without it the card works out the phase from the date, within about a day, and draws it smoothly from a thin crescent to the full moon. |
-| `precipitation_entity` | `string` | —     | _Optional._ A sensor with the current rain intensity in mm/h (or in/h). The editor lists only sensors with one of these units. Rain, snow and sleet then follow the measured amount, from drizzle to downpour; hail keeps its own. Without it the density follows the weather state. See [Weather Data & Sky Light](#weather-data). |
+| `precipitation_entity` | `string` | —     | _Optional._ A sensor with the current rain intensity in mm/h (or in/h). The editor lists only sensors with one of these units. Rain, snow and sleet then follow the measured amount, from drizzle to downpour; at 0 no rain falls. Hail keeps its own. Without it the density follows the weather state. See [Weather Data & Sky Light](#weather-data). |
 
 A new card added from the card picker starts with `card_layout: standard`: a big temperature, the condition and a quiet row of readings. In Home Assistant's **By entity** tab, a weather entity also suggests the card in its three layouts, see [Card layouts](#card-layouts).
 
@@ -1904,7 +1904,7 @@ In the **Look** tab a pale button marks a style or alignment the chip takes over
 
 <p align="center"><img src="https://github.com/user-attachments/assets/a0b0cdcb-b2fe-4f63-a688-3186efbf5814" alt="chip_style inline, stacked and vertical" width="760" /></p>
 
-<p align="center"><img src="https://github.com/user-attachments/assets/90e01d4a-ebdf-4046-a93d-8fa24fd47d6b" alt="card_background_style frosted and contrast" width="560" /></p>
+<p align="center"><img src="images/chip-backgrounds.webp" alt="card_background_style frosted and contrast" width="560" /></p>
 
 | Option                       | Type      | Default       | Description                                                                                                                                                                                                                                                                                           |
 | :--------------------------- | :-------- | :------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2403,7 +2403,7 @@ Full option reference (including the `bar` equivalents and `gauge_entity`/`gauge
 
 `type: sun_path` on a chip with `sun.sun` draws the day as a flat arc: sunrise on the left, sunset on the right and the sun where it stands now; the way it has gone is drawn solid. At night the arc runs from sunset to the next sunrise with the moon on it. The label says **Daylight** or **Night** (in German **Tageslicht** or **Nacht**) unless you set a `name`, and the times follow the 12 or 24 hours of your Home Assistant profile, or `date_format`. In the editor it is the chip type **Sun path**, offered for sun entities.
 
-<p align="center"><img src="images/chip-sun-path.webp" alt="a sun_path tile by day with the sun on the arc and at night with the moon" width="560" /></p>
+<p align="center"><img src="images/sun-path.webp" alt="a sun_path tile by day with the sun on the arc and at night with the moon" width="560" /></p>
 
 ```yaml scene=partlycloudy
 chip_style: vertical
@@ -2438,7 +2438,7 @@ The card reads optional attributes of your weather entity, or the readings of [y
 | `visibility` (weather attribute, km or mi)     | Below 20 km a thin haze appears that gets denser towards the ground; at 2 km it is at full strength.                                                                                                     |
 | `humidity` (weather attribute, %)              | Above 80 % humidity the air gets slightly hazy as well.                                                                                                                                                |
 | `dew_point` + `temperature` (weather attributes) | When the temperature is within 2.5 °C of the dew point, ground mist drifts along the bottom of the card at night and in the morning (sun below 12°), not during downpours.                            |
-| `precipitation_entity` (sensor, mm/h or in/h)  | Sets the rain, snow and sleet density: light drizzle just above 0 mm/h, a downpour from about 8 mm/h. Hail keeps its own amount. The weather entity has no standard attribute for this, so the value comes from a sensor you choose in the editor.       |
+| `precipitation_entity` (sensor, mm/h or in/h)  | Sets the rain, snow and sleet density: no rain at 0 mm/h, light drizzle just above, a downpour from about 8 mm/h. At 0, snow and sleet keep the usual amount of the weather state, because most gauges cannot measure them. Hail always keeps its own amount. The weather entity has no standard attribute for this, so the value comes from a sensor you choose in the editor.       |
 | Sun elevation (`sun_entity`)                   | **Golden hour:** below about 12° the light turns warm: the sky glows gold towards the horizon, clouds catch gold light on the side of the sun, and the sun itself turns gold. In the last degrees before sunset (and after sunrise) it deepens to orange and rose, with a touch of violet higher up, and after sunset the afterglow fades over the blue hour. It works in clear, partly cloudy and windy weather, weaker under clouds and in fog, not in rain or snow. Home Assistant updates the sun every two minutes near the horizon; the light glides to each new value. **Blue hour:** from sunset until the sun is 6° below the horizon (and before sunrise) the sky stays deep blue with a warm glow at the horizon, and the stars come out one by one until about 8°.        |
 | Weather state + sun elevation                  | **Sun rays:** soft beams fan out from the sun in `partlycloudy` and `cloudy` weather, strongest with a low sun (below 35°) and not under a closed cloud cover (95 % or more).                         |
 | `temperature` + `humidity` (weather attributes) | **Frost:** below 0 °C, or just above it in very humid air, rime grows on the card from the edges, see [Frost](#frost).                                                                               |
@@ -2507,7 +2507,7 @@ temperature_entity: sensor.station_temperature
 humidity_entity: sensor.station_humidity
 ```
 
-- **The weather state stays with the weather entity.** Sunny, rain or a thunderstorm decide what kind of weather the card shows; your sensors decide how strong it is. If your station measures rain while the weather service still says sunny, it does not rain on the card.
+- **The weather state stays with the weather entity.** Sunny, rain or a thunderstorm decide what kind of weather the card shows; your sensors decide how strong it is. At 0 mm/h in `rainy` weather the card shows the clouds without the drops. If your station measures rain while the weather service still says sunny, it does not rain on the card.
 - **Units come from the sensor**, so a station in °F, mph or miles works as it is.
 - **A sensor that is missing, unknown or unavailable** falls back to the value of the weather entity, so the card keeps working while the station is offline.
 - **Chips are separate.** A chip shows whatever entity you give it; pick your station sensors there too. A wind direction chip with **Show wind speed** uses `wind_speed_entity` when it is set, also on a wind direction sensor.
@@ -2630,7 +2630,7 @@ The wind follows `wind_speed` and `wind_bearing` of the weather entity. `wind_be
 
 | Option       | Type     | Default | Description |
 | :----------- | :------- | :------ | :---------- |
-| `wind_style` | `string` | `lines` | Wind display. `lines` draws long wind lines (left in the image), `flow` a field of short streaks (right), `leaves` blows leaves across the card, `off` hides it. Shown in windy weather, and in rain, hail or snow from 40 km/h. |
+| `wind_style` | `string` | `lines` | Wind display. `lines` draws long wind lines (left in the image), `flow` a field of short streaks (right), `leaves` blows leaves across the card, `off` hides it. Shown in windy weather, and in any weather from 30 km/h. |
 | `leaf_density` | `number` | `1` | With `wind_style: leaves`: how many leaves fly. Range `0.25` to `3`. `1` is up to three at a time on a card of about 420 × 230 px; bigger cards get a few more. |
 
 Leaves fly the way the wind blows, a few at a time. Some catch an updraft and rise, weak gusts let others sink, and each one tumbles as it turns. Their colours follow the season: green in spring and summer, yellow, orange and brown in autumn and winter. South of the equator, taken from the latitude in your Home Assistant settings, the seasons are the other way round. At night the leaves are darker.
@@ -2711,7 +2711,7 @@ Rain falls at a steady pace in long, soft drops. In a thunderstorm the sky is da
 
 Snow falls slowly in soft flakes. Small flakes are fainter and slower, so they read as farther away, and every flake swings gently like a pendulum while the wind slants its path. Part of the flakes settle on the bottom edge and melt away, and a thin edge of snow builds up there.
 
-The amount follows the weather state, or the [rain sensor](#weather-data) when you set one (for rain, snow and sleet; hail keeps its own), and grows with the size of the card, so a wall panel is not sparse and a small tile not crowded. The two density options scale it on top.
+The amount follows the weather state, or the [rain sensor](#weather-data) when you set one (for rain, snow and sleet; hail keeps its own). When the sensor reports 0, no rain falls. The amount grows with the size of the card, so a wall panel is not sparse and a small tile not crowded. The two density options scale it on top.
 
 | Option               | Type      | Default | Description |
 | :------------------- | :-------- | :------ | :---------- |
@@ -2789,22 +2789,24 @@ Christmas, New Year's Eve, Halloween and the nights of the big meteor showers. O
 
 | When | What you see |
 | :--- | :--- |
-| 1 December to 6 January | Fairy lights along the top edge, and now and then on a clear night Santa's sleigh with his reindeer across the moon. |
+| 1 December to 6 January | Fairy lights along the top edge, and now and then at night Santa's sleigh with his reindeer across the moon, in front of the clouds and in any weather. |
 | 24 and 25 December | The Christmas star at night, high up opposite the moon. |
-| 31 December | A few rockets from 18:00, the big show from midnight for about a quarter of an hour, fading out until 01:00. |
-| 25 to 31 October | Pumpkin lanterns along the top edge, and at night a witch with her cat on a broom, trailing a green comet tail. |
+| 31 December | A few rockets from 18:00, the big show from midnight for about a quarter of an hour, fading out until 01:00. The rockets burst in front of the clouds in any weather, and their light colours the clouds and the haze. |
+| 25 to 31 October | Pumpkin lanterns along the top edge, and at night a witch with her cat on a broom, trailing a green comet tail, in front of the clouds and in any weather. |
 | Meteor shower nights | Up to six times as many shooting stars, all flying straight away from one point in the sky: Quadrantids (3 January), Lyrids (22 April), Eta Aquariids (6 May), Perseids (12 August), Orionids (21 October), Leonids (17 November), Geminids (14 December), and a little more on the nights around each peak. |
 
 A night counts until 06:00 the next morning, so the meteor shower of the 12th still runs at 02:00 on the 13th.
+
+<p align="center"><img src="images/seasons-fireworks.webp" alt="New Year's Eve under a cloudy sky: the fireworks burst in front of the clouds and colour them" width="560" /></p>
 
 | Option                  | Type      | Default | Description |
 | :---------------------- | :-------- | :------ | :---------- |
 | `seasonal`              | `string`  | `off`   | `off`, `auto` (follows the date), or one season whatever the date, to try it out: `christmas`, `new_year`, `halloween`, `meteors`. |
 | `seasonal_lights_style` | `string`  | `warm`  | The Christmas lights: `warm` (warm white) or `multi` (colourful). Halloween always has pumpkins. |
 | `seasonal_lights`       | `boolean` | `true`  | Fairy lights and pumpkin lanterns along the top edge, dimmer by day. |
-| `seasonal_flyovers`     | `boolean` | `true`  | The sleigh at Christmas and the witch at Halloween, at night when the sky is clear. |
+| `seasonal_flyovers`     | `boolean` | `true`  | The sleigh at Christmas and the witch at Halloween, at night, in any weather. |
 | `seasonal_star`         | `boolean` | `true`  | The Christmas star on the nights of 24 and 25 December. |
-| `seasonal_fireworks`    | `boolean` | `true`  | Fireworks on New Year's Eve, at night only. |
+| `seasonal_fireworks`    | `boolean` | `true`  | Fireworks on New Year's Eve, at night only, in any weather. |
 | `seasonal_meteors`      | `boolean` | `true`  | More shooting stars on meteor shower nights. Needs `effect_shooting_stars`, a dark theme and `perf_effects` `1` or higher, like the shooting stars themselves. |
 
 ```yaml scene=night
@@ -3021,13 +3023,13 @@ Check the values under **Developer Tools** › **States** on your weather entity
 #### Rain looks too light or too heavy
 
 1. Without a precipitation sensor, the amount follows the weather state: `rainy` is moderate rain, `pouring` heavy rain. `rain_density` makes it more or less, see [Rain & snow](#rain--snow).
-2. With `precipitation_entity` the measured amount sets it, from drizzle just above 0 mm/h to a downpour from about 8 mm/h.
+2. With `precipitation_entity` the measured amount sets it, from drizzle just above 0 mm/h to a downpour from about 8 mm/h. At 0 mm/h no rain falls, even if the weather state says `rainy`. Many gauges miss a fine drizzle or report it late, so the card can stay dry while it drizzles.
 3. The editor lists only sensors in mm/h or in/h. A sensor in mm (the amount of a whole day or hour) does not show up and cannot be used, because it is no rain rate.
 4. Snow uses the same sensor. Weather services measure snow as melted water, so their precipitation rate covers snow too. Most home rain gauges are not heated: snow stays in the funnel and only counts once it melts, so during snowfall they report 0 and the card shows the usual amount for the weather state. Use `snow_density` to set it, or a precipitation sensor from a weather service.
 
 #### No wind lines are visible
 
-1. Wind lines show in `windy` weather, and in rain, hail or snow from 40 km/h. In other weather there are none, even in strong wind.
+1. Wind lines show when the weather state is `windy`, and in any weather from a wind speed of 30 km/h. In less wind they only show while the state is `windy`.
 2. Check that `wind_style` is not `off`.
 3. Clouds, rain and snow still drift with the wind in every weather.
 

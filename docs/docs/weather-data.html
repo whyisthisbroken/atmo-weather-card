@@ -195,7 +195,7 @@
 </tr>
 <tr>
 <td data-label="Source" style="text-align:left"><code>precipitation_entity</code> (sensor, mm/h or in/h)</td>
-<td data-label="Effect" style="text-align:left">Sets the rain, snow and sleet density: light drizzle just above 0 mm/h, a downpour from about 8 mm/h. Hail keeps its own amount. The weather entity has no standard attribute for this, so the value comes from a sensor you choose in the editor.</td>
+<td data-label="Effect" style="text-align:left">Sets the rain, snow and sleet density: no rain at 0 mm/h, light drizzle just above, a downpour from about 8 mm/h. At 0, snow and sleet keep the usual amount of the weather state, because most gauges cannot measure them. Hail always keeps its own amount. The weather entity has no standard attribute for this, so the value comes from a sensor you choose in the editor.</td>
 </tr>
 <tr>
 <td data-label="Source" style="text-align:left">Sun elevation (<code>sun_entity</code>)</td>
@@ -340,7 +340,7 @@ wind_speed_entity: sensor.station_wind_speed
 wind_bearing_entity: sensor.station_wind_direction
 temperature_entity: sensor.station_temperature
 humidity_entity: sensor.station_humidity</code></pre></div><ul>
-<li><strong>The weather state stays with the weather entity.</strong> Sunny, rain or a thunderstorm decide what kind of weather the card shows; your sensors decide how strong it is. If your station measures rain while the weather service still says sunny, it does not rain on the card.</li>
+<li><strong>The weather state stays with the weather entity.</strong> Sunny, rain or a thunderstorm decide what kind of weather the card shows; your sensors decide how strong it is. At 0 mm/h in <code>rainy</code> weather the card shows the clouds without the drops. If your station measures rain while the weather service still says sunny, it does not rain on the card.</li>
 <li><strong>Units come from the sensor</strong>, so a station in °F, mph or miles works as it is.</li>
 <li><strong>A sensor that is missing, unknown or unavailable</strong> falls back to the value of the weather entity, so the card keeps working while the station is offline.</li>
 <li><strong>Chips are separate.</strong> A chip shows whatever entity you give it; pick your station sensors there too. A wind direction chip with <strong>Show wind speed</strong> uses <code>wind_speed_entity</code> when it is set, also on a wind direction sensor.</li>

@@ -96,9 +96,9 @@ card_layout: standard
 <details>
 <summary><b>Gallery: every weather condition, by day and by night</b></summary>
 
-<p align="center"><img src="https://github.com/user-attachments/assets/ba18e486-d087-4451-9fd8-9dae9c0b3cd8" alt="All weather conditions by day" width="760" /></p>
+<p align="center"><img src="https://whyisthisbroken.github.io/atmo-weather-card/images/weather-day.webp" alt="All weather conditions by day" width="760" /></p>
 
-<p align="center"><img src="https://github.com/user-attachments/assets/6621b22b-8b00-43ea-9cf2-d14d714dfabd" alt="Weather conditions at night" width="760" /></p>
+<p align="center"><img src="https://whyisthisbroken.github.io/atmo-weather-card/images/weather-night.webp" alt="Weather conditions at night" width="760" /></p>
 
 <p align="center"><img src="https://whyisthisbroken.github.io/atmo-weather-card/images/example-layouts.webp" alt="card_layout standard, compact and wide" width="480" /></p>
 

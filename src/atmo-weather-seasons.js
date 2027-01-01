@@ -619,12 +619,10 @@ export function drawSleigh(card, ctx, w, h, t) {
   const night = card._isTimeNight;
   const fade = card._layerFadeProgress ? card._layerFadeProgress.stars : 1;
   const fs = card._frameScale || 1;
-  const bad = card._renderState && card._renderState.isBadWeatherForComets;
   if (
     !card._sleigh &&
     night &&
     fade > 0.3 &&
-    !bad &&
     (card._forceSleigh || Math.random() < 0.00012 * fs)
   ) {
     card._forceSleigh = false;
@@ -814,7 +812,56 @@ function burst(card, r, unit) {
       g: willow ? 0.024 : 0.032,
     });
   }
-  fw.flashes.push({ x: r.x, y: r.y, life: 1, rgb: r.kind === "willow" ? "255,200,120" : r.colors[0], unit });
+  const light = deepTone(r.kind === "willow" ? "255,200,120" : r.colors[0]);
+  fw.flashes.push({ x: r.x, y: r.y, life: 1, glow: 1, light, unit });
+}
+
+// The light of the bursts on the clouds: a flash that dies down with the
+// sparks. All of them share one small canvas, soft light needs no detail, so
+// a big show costs no more than a single rocket.
+const LIGHT_SCALE = 1 / 8;
+function lightClouds(card, ctx, w, h) {
+  const fw = card._fw;
+  const cw = Math.max(1, Math.ceil(w * LIGHT_SCALE)),
+    ch = Math.max(1, Math.ceil(h * LIGHT_SCALE));
+  const c = (fw.light ??= document.createElement("canvas"));
+  if (c.width !== cw || c.height !== ch) {
+    c.width = cw;
+    c.height = ch;
+  }
+  const l = c.getContext("2d");
+  l.globalCompositeOperation = "source-over";
+  l.clearRect(0, 0, cw, ch);
+  l.globalCompositeOperation = "lighter";
+  // A clear sky has less to light up than clouds or fog.
+  const p = card._params || {};
+  const haze = p.overcast || p.type === "fog" ? 1 : 0.6;
+  const R = Math.max(h * 1.5, w * 0.42) * LIGHT_SCALE;
+  for (const f of fw.flashes) {
+    const light = (f.glow * 0.36 + f.life * 0.06) * haze;
+    const x = f.x * LIGHT_SCALE,
+      y = f.y * LIGHT_SCALE;
+    const g = l.createRadialGradient(x, y, 0, x, y, R);
+    for (const [stop, part] of [[0, 1], [0.25, 0.62], [0.55, 0.22], [1, 0]])
+      g.addColorStop(stop, `rgba(${f.light},${light * part})`);
+    l.fillStyle = g;
+    l.fillRect(0, 0, cw, ch);
+  }
+  // Dodging keeps the shape of the clouds, bright parts take more light; the
+  // second pass is the colour that hangs in the haze.
+  ctx.globalCompositeOperation = "color-dodge";
+  ctx.globalAlpha = 1;
+  ctx.drawImage(c, 0, 0, w, h);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.3;
+  ctx.drawImage(c, 0, 0, w, h);
+}
+
+// A deeper tone than the sparks, or the grey clouds wash it out.
+function deepTone(rgb) {
+  const c = rgb.split(",").map(Number);
+  const low = Math.min(...c) * 0.8;
+  return c.map((v) => Math.round(((v - low) * 255) / (255 - low))).join(",");
 }
 
 export function drawFireworks(card, ctx, w, h, intensity) {
@@ -842,24 +889,18 @@ export function drawFireworks(card, ctx, w, h, intensity) {
   const unit = Math.max(0.85, Math.min(1.7, h / 190));
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  // Each burst lights the sky around it, and has a white core for a moment.
+  if (fw.flashes.length) lightClouds(card, ctx, w, h);
+  // Each burst has a white core for a moment.
   for (let i = fw.flashes.length - 1; i >= 0; i--) {
     const f = fw.flashes[i];
-    const R = Math.max(w, h) * 0.55;
-    const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
-    g.addColorStop(0, `rgba(${f.rgb},${0.2 * f.life})`);
-    g.addColorStop(0.4, `rgba(${f.rgb},${0.06 * f.life})`);
-    g.addColorStop(1, `rgba(${f.rgb},0)`);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
     if (f.life > 0.55) {
       const cr = 26 * f.unit * (1.2 - f.life);
       ctx.globalAlpha = (f.life - 0.55) * 2;
       ctx.drawImage(fwSprite("255,250,235"), f.x - cr, f.y - cr, cr * 2, cr * 2);
     }
-    f.life -= 0.07 * fs;
-    if (f.life <= 0) fw.flashes.splice(i, 1);
+    f.life = Math.max(0, f.life - 0.07 * fs);
+    f.glow -= 0.022 * fs;
+    if (f.glow <= 0) fw.flashes.splice(i, 1);
   }
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -944,7 +985,7 @@ function refreshSeason(card) {
   return card._season;
 }
 
-// Behind the clouds: star, sleigh or witch, fireworks.
+// Behind the clouds: the star.
 export function drawSeasonSky(card, ctx, w, h) {
   const mode = card._seasonal;
   if (!mode || mode === "off") {
@@ -956,7 +997,15 @@ export function drawSeasonSky(card, ctx, w, h) {
   const p = card._seasonParts;
   const t = performance.now() / 1000;
   if (s.eve && p.star) drawStar(card, ctx, w, h, t);
-  if ((s.christmas || s.halloween) && p.flyovers) drawSleigh(card, ctx, w, h, t);
+}
+
+// In front of the clouds and in any weather: the sleigh or witch, fireworks.
+export function drawSeasonAir(card, ctx, w, h) {
+  const mode = card._seasonal;
+  if (!mode || mode === "off" || !card._season) return;
+  const s = card._season;
+  const p = card._seasonParts;
+  if ((s.christmas || s.halloween) && p.flyovers) drawSleigh(card, ctx, w, h, performance.now() / 1000);
   if (p.fireworks) drawFireworks(card, ctx, w, h, s.nye);
 }
 

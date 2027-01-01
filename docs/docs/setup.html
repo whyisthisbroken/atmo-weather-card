@@ -200,7 +200,7 @@
 <td data-label="Option" id="opt-precipitation_entity" style="text-align:left"><code>precipitation_entity</code></td>
 <td data-label="Type" style="text-align:left"><code>string</code></td>
 <td data-label="Default" style="text-align:left">—</td>
-<td data-label="Description" style="text-align:left"><em>Optional.</em> A sensor with the current rain intensity in mm/h (or in/h). The editor lists only sensors with one of these units. Rain, snow and sleet then follow the measured amount, from drizzle to downpour; hail keeps its own. Without it the density follows the weather state. See <a href="weather-data.html#weather-data">Weather Data &amp; Sky Light</a>.</td>
+<td data-label="Description" style="text-align:left"><em>Optional.</em> A sensor with the current rain intensity in mm/h (or in/h). The editor lists only sensors with one of these units. Rain, snow and sleet then follow the measured amount, from drizzle to downpour; at 0 no rain falls. Hail keeps its own. Without it the density follows the weather state. See <a href="weather-data.html#weather-data">Weather Data &amp; Sky Light</a>.</td>
 </tr>
 </tbody></table></div>
 <p>A new card added from the card picker starts with <code>card_layout: standard</code>: a big temperature, the condition and a quiet row of readings. In Home Assistant&#39;s <strong>By entity</strong> tab, a weather entity also suggests the card in its three layouts, see <a href="appearance.html#card-layouts">Card layouts</a>.</p>

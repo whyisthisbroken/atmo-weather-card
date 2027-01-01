@@ -1,5 +1,5 @@
 import { drawLeaves } from "./atmo-weather-precip.js";
-import { drawSeasonSky, drawSeasonFront } from "./atmo-weather-seasons.js";
+import { drawSeasonSky, drawSeasonAir, drawSeasonFront } from "./atmo-weather-seasons.js";
 export { drawRain, drawSnow } from "./atmo-weather-precip.js";
 import {
   drawGoldenLight,
@@ -884,16 +884,15 @@ export function drawHail(card, ctx, w, h, effectiveWind) {
 }
 
 // ── Wind display ──
-// Shown for windy weather, and for rain, hail and snow once the wind is strong.
+// Shown for windy weather, and in any weather from a fresh breeze (Beaufort 5).
 // Direction comes from wind_bearing (where the wind blows from), speed and
 // density from the wind speed. Two styles: long wind lines or a flow field.
-export const STRONG_WIND_KMH = 40;
+export const STRONG_WIND_KMH = 30;
 
 export function windDisplayActive(card) {
   const p = card._params;
   if (!p || card._windStyle === "off") return false;
-  if (p.flow) return true;
-  return (p.count || 0) > 0 && (card._windKmh || 0) >= STRONG_WIND_KMH;
+  return p.flow === true || (card._windKmh || 0) >= STRONG_WIND_KMH;
 }
 
 function windSetup(card) {
@@ -1153,7 +1152,7 @@ export function renderAnimationFrame(
   )
     card._drawShootingStars(bg, w, h);
   if (fx >= 1 && card._isThemeDark) card._drawComets(bg, w, h);
-  // Seasons behind the clouds: the star, the sleigh or witch, fireworks.
+  // Seasons behind the clouds: the star.
   drawSeasonSky(card, bg, w, h);
 
   const glowActive = rs.glow;
@@ -1197,6 +1196,9 @@ export function renderAnimationFrame(
   drawGoldenLight(card, mid, w, h);
   if (fx >= 1) drawMist(card, mid, w, h);
   if (fauna >= 2 && card._faunaPlanes !== false) card._drawPlanes(mid, w, h);
+  // The sleigh or witch and the fireworks, in front of the clouds and behind
+  // the house, in any weather.
+  drawSeasonAir(card, mid, w, h);
 
   if (card._windStyle === "leaves" && windDisplayActive(card))
     drawLeaves(card, fg, w, h, windSetup(card).angle);

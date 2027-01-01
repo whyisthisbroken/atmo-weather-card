@@ -109,7 +109,7 @@ const SECTION_HELP = {
     ],
   ],
   wind: [
-    "Wind lines and leaves follow the wind speed and direction of the weather entity and show in windy weather, and in rain, hail or snow from 40 km/h. The compass shows where the wind comes from.",
+    "Wind lines and leaves follow the wind speed and direction of the weather entity and show in windy weather, and in any weather from 30 km/h. The compass shows where the wind comes from.",
     [
       ["effects.html#wind", "Wind"],
       ["effects.html#wind-compass", "Wind compass"],
@@ -359,7 +359,7 @@ const HELPERS = Object.freeze({
   sun_entity: "Used for the day/night cycle.",
   moon_phase_entity: "Optional. Without a sensor the card works out the moon phase from the date.",
   precipitation_entity:
-    "Optional. Current rain intensity in mm/h or in/h, so rain and snow follow the measured amount. Only sensors with these units are listed.",
+    "Optional. Current rain intensity in mm/h or in/h, so rain and snow follow the measured amount. At 0 no rain falls. Only sensors with these units are listed.",
   wind_speed_entity: "Moves the sky, the wind lines and the compass. Sensors in km/h, mph, m/s, kn, ft/s or Beaufort.",
   wind_bearing_entity: "Where the wind comes from, in degrees or as a compass point like NW.",
   temperature_entity: "With the humidity it decides on ground mist.",
@@ -426,7 +426,7 @@ const HELPERS = Object.freeze({
     "1× is about one shooting star every 12 s and a comet about once a minute (Ultra, clear night).",
   card_stack_order: "Higher values sit in front of other cards.",
   wind_style:
-    "Shows wind direction and strength in windy weather, and in rain, hail or snow from 40 km/h. Leaves are green in spring and summer and turn to autumn colours in autumn and winter.",
+    "Shows wind direction and strength in windy weather, and in any weather from 30 km/h. Leaves are green in spring and summer and turn to autumn colours in autumn and winter.",
   rain_density: "1× is the usual amount for the weather. The rain sensor, if you have one, still sets how hard it rains.",
   effect_rain_splash: "Part of the drops splash on the bottom edge of the card.",
   snow_density:
@@ -444,9 +444,9 @@ const HELPERS = Object.freeze({
     "Automatic follows the date. The other choices show one season whatever the date, to try it out.",
   seasonal_lights: "Along the top edge: lights at Christmas, pumpkin lanterns at Halloween. Dimmer by day.",
   seasonal_flyovers:
-    "Now and then on a clear night, across the moon: the sleigh at Christmas, a witch with a green tail at Halloween.",
+    "Now and then at night, in any weather, across the moon: the sleigh at Christmas, a witch with a green tail at Halloween.",
   seasonal_star: "On the nights of 24 and 25 December, opposite the moon.",
-  seasonal_fireworks: "A few rockets on the evening of 31 December, the show at midnight.",
+  seasonal_fireworks: "A few rockets on the evening of 31 December, the show at midnight. In any weather.",
   seasonal_meteors:
     "Many more shooting stars on the nights of the Quadrantids, Lyrids, Eta Aquariids, Perseids, Orionids, Leonids and Geminids, all from one point in the sky.",
 });

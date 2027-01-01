@@ -824,6 +824,30 @@ test("a new reading of the precipitation sensor reaches the card", async () => {
   assert.equal(rebuilds.n, 1);
 });
 
+test("the card stays dry while the rain gauge reports 0 and rains again above it", async () => {
+  const sensor = (state) => ({ "sensor.rain_rate": { entity_id: "sensor.rain_rate", state, attributes: { unit_of_measurement: "mm/h" } } });
+  const hass = (weather, state) => makeHass({ weather, states: sensor(state) });
+  for (const weather of ["rainy", "pouring", "lightning-rainy", "lightning"]) {
+    const card = mountCard({ perf_mode: "ultra", precipitation_entity: "sensor.rain_rate" }, hass(weather, "0.0"));
+    // happy-dom has no layout; with a size the rebuild really runs.
+    card._cardSize = () => [400, 200];
+    assert.equal(card._rain.length, 0, weather);
+    assert.ok(card._clouds.length > 0, weather + " keeps its clouds");
+    card.hass = hass(weather, "0.1");
+    await nextTask();
+    assert.ok(card._rain.length > 0, weather + " rains from 0.1 mm/h");
+    card.hass = hass(weather, "0");
+    await nextTask();
+    runFrames(2);
+    assert.equal(card._rain.length, 0, weather + " is dry again");
+    card.hass = hass(weather, "unavailable");
+    await nextTask();
+    const plain = mountCard({ perf_mode: "ultra" }, hass(weather, "0"));
+    assert.ok(plain._rain.length > 0, weather + " without a sensor");
+    assert.equal(card._params.count, plain._params.count, weather + " with the sensor offline");
+  }
+});
+
 test("the sky light effects draw for twilight, haze, mist and sun rays", () => {
   const dusk = makeHass({ weather: "clear-night", sun: "below_horizon", dark: true });
   dusk.states["sun.sun"].attributes.elevation = -2;

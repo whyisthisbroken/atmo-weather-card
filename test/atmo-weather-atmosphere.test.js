@@ -66,14 +66,28 @@ test("rain keeps most of its clouds and opens the deck below 70 % cover", () => 
   assert.equal(rainy.cloud, 40, "the input stays untouched");
 });
 
+test("a gauge at 0 stops the rain, but not snow, sleet or hail", () => {
+  const at0 = (type, count) => adjustParams({ type, count }, { precipitation: 0 }).count;
+  assert.equal(at0("rain", 120), 0);
+  // Unheated gauges report 0 while it snows: the usual amount stays.
+  assert.equal(at0("snow", 60), 60);
+  assert.equal(at0("mix", 100), 100);
+  assert.equal(at0("hail", 150), 150);
+  // A gauge that drifts below 0 is dry too.
+  assert.equal(adjustParams({ type: "rain", count: 120 }, { precipitation: -0.2 }).count, 0);
+  // No sensor, or one without a reading: the weather state decides.
+  for (const entity of [null, { state: "unavailable" }, { state: "unknown" }])
+    assert.equal(adjustParams({ type: "rain", count: 120 }, readWeatherData({}, entity)).count, 120);
+});
+
 test("the measured amount sets the rain and snow density", () => {
   const rain = { type: "rain", count: 120 };
-  assert.equal(adjustParams(rain, { precipitation: 0 }).count, 40);
+  assert.equal(adjustParams(rain, { precipitation: 0.1 }).count, 40);
   assert.equal(adjustParams(rain, { precipitation: 2 }).count, 100);
   assert.equal(adjustParams(rain, { precipitation: 20 }).count, 280);
   assert.equal(adjustParams({ type: "snow", count: 60 }, { precipitation: 3 }).count, 80);
   // Sleet follows the sensor too, between rain and snow.
-  assert.equal(adjustParams({ type: "mix", count: 100 }, { precipitation: 0 }).count, 30);
+  assert.equal(adjustParams({ type: "mix", count: 100 }, { precipitation: 0.1 }).count, 30);
   assert.equal(adjustParams({ type: "mix", count: 100 }, { precipitation: 4 }).count, 130);
   assert.equal(adjustParams({ type: "mix", count: 100 }, { precipitation: 20 }).count, 220);
   // Hail keeps its count.
