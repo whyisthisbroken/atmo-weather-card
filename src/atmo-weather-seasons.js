@@ -1,7 +1,8 @@
 // Seasons, off unless `seasonal` is set:
-// - Christmas (1 December to 6 January): fairy lights along the top edge, a
-//   sleigh with its reindeer across the moon, the star on 24 and 25 December.
-// - New Year's Eve: a few rockets from 18:00, the show at midnight.
+// - Christmas: fairy lights along the top edge from 1 December to 6 January,
+//   a sleigh with its reindeer across the moon until the night of 25 December,
+//   the star on 24 and 25 December.
+// - New Year's Eve: a few rockets from sunset, the show around midnight.
 // - Halloween (25 to 31 October): pumpkin lanterns and a witch on her broom
 //   with a green comet tail.
 // - The nights of the big meteor showers: many more shooting stars, all
@@ -10,6 +11,7 @@
 
 import { readFlag } from "./atmo-weather-config.js";
 import { timeZoneOf } from "./atmo-weather-conditions.js";
+import { trailPoints } from "./atmo-weather-animations.js";
 
 const TWO_PI = Math.PI * 2;
 
@@ -93,7 +95,7 @@ export function datePartsAt(date, timeZone) {
 
 // What the date brings, in the given time zone.
 export function seasonAt(date, mode, timeZone) {
-  const none = { christmas: false, eve: false, nye: 0, halloween: false, meteors: null };
+  const none = { christmas: false, sleigh: false, eve: false, nye: 0, halloween: false, meteors: null };
   if (!mode || mode === "off") return none;
   const { m, d, hour } = datePartsAt(date, timeZone);
   // A night belongs to the evening it starts on: before 06:00 it is still
@@ -101,17 +103,20 @@ export function seasonAt(date, mode, timeZone) {
   const night = hour < 6 ? datePartsAt(new Date(date.getTime() - 864e5), timeZone) : { m, d };
   const nm = night.m,
     nd = night.d;
-  if (mode === "christmas") return { ...none, christmas: true, eve: true };
+  if (mode === "christmas") return { ...none, christmas: true, sleigh: true, eve: true };
   if (mode === "new_year") return { ...none, christmas: true, nye: 1 };
   if (mode === "halloween") return { ...none, halloween: true };
   if (mode === "meteors") return { ...none, meteors: { ...SHOWERS[6], boost: 6 } };
   const christmas = m === 12 || (m === 1 && d <= 6);
+  // The lights stay until Epiphany, Santa is done after Christmas night.
+  const sleigh = nm === 12 && nd <= 25;
   const eve = nm === 12 && (nd === 24 || nd === 25);
-  // Fireworks: a few rockets on the evening of the 31st, the show from
-  // midnight for about a quarter of an hour, then fading out until 01:00.
+  // Fireworks: a few rockets on the 31st as soon as it is night on the card,
+  // so from sunset (14:00 is only the limit for the polar night), the show
+  // from 23:45 to 00:30, then fewer and fewer until 02:00.
   let nye = 0;
-  if (m === 12 && d === 31 && hour >= 18) nye = hour >= 23.99 ? 1 : 0.06;
-  else if (m === 1 && d === 1 && hour < 1) nye = hour < 0.25 ? 1 : hour < 0.5 ? 0.45 : 0.08;
+  if (m === 12 && d === 31 && hour >= 14) nye = hour >= 23.75 ? 1 : 0.06;
+  else if (m === 1 && d === 1 && hour < 2) nye = hour < 0.5 ? 1 : 0.9 * ((2 - hour) / 1.5) ** 2;
   // Halloween night lasts until the morning of 1 November.
   const halloween = nm === 10 && nd >= 25;
   let meteors = null;
@@ -120,7 +125,7 @@ export function seasonAt(date, mode, timeZone) {
     const off = Math.abs(today - dayOfYear(sh.m, sh.d));
     if (off <= sh.span) meteors = { ...sh, boost: off === 0 ? 6 : 3 };
   }
-  return { christmas, eve, nye, halloween, meteors };
+  return { christmas, sleigh, eve, nye, halloween, meteors };
 }
 
 // ---------- fairy lights ----------
@@ -490,7 +495,7 @@ function witchShape(ctx, s, phase) {
   ctx.moveTo(0.4 * s, -10.2 * s);
   ctx.lineTo(7.4 * s, -10.9 * s);
   ctx.lineTo(6.6 * s, -11.6 * s);
-  ctx.lineTo(1, -11.4 * s);
+  ctx.lineTo(1 * s, -11.4 * s);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
@@ -523,6 +528,11 @@ function witchShape(ctx, s, phase) {
   ctx.stroke();
 }
 
+// Calls `add` `rate` times on average, also for more than one per frame.
+function emit(rate, add) {
+  for (let n = rate; n > 0; n--) if (Math.random() < n) add();
+}
+
 // Green comet tail from the bristles, like the sleigh's glitter but brighter:
 // soft green puffs are left behind at the broom, grow and fade, so the tail
 // widens and dims towards its end; a short bright core sits at the broom and
@@ -550,21 +560,21 @@ function drawWitchTail(card, ctx, sl, y, fade, fs) {
   if (!sl.puffs) sl.puffs = [];
   if (!sl.core) sl.core = [];
   const P = sl.puffs;
-  // Two puffs per frame; they hang back a little and spread slowly.
-  for (let k = 0; k < 2; k++)
-    if (Math.random() < fs)
-      P.push({
-        x: bx + (Math.random() - 0.5) * 2 * s2,
-        y: by + (Math.random() - 0.5) * 2 * s2,
-        vx: -sl.dir * (0.05 + Math.random() * 0.25),
-        vy: (Math.random() - 0.5) * 0.14 + 0.02,
-        life: 1,
-        decay: 0.0075 + Math.random() * 0.003,
-      });
-  if (Math.random() < 0.6 * fs)
-    sl.dust.push({ x: bx - sl.dir * Math.random() * 40 * s2, y: by + (Math.random() - 0.5) * 6 * s2, life: 1, vy: 0.06 + Math.random() * 0.16, green: true });
+  // Two puffs per frame at 30 fps; they hang back a little and spread slowly.
+  emit(2 * fs, () =>
+    P.push({
+      x: bx + (Math.random() - 0.5) * 2 * s2,
+      y: by + (Math.random() - 0.5) * 2 * s2,
+      vx: -sl.dir * (0.05 + Math.random() * 0.25),
+      vy: (Math.random() - 0.5) * 0.14 + 0.02,
+      life: 1,
+      decay: 0.0075 + Math.random() * 0.003,
+    }));
+  emit(0.6 * fs, () =>
+    sl.dust.push({ x: bx - sl.dir * Math.random() * 40 * s2, y: by + (Math.random() - 0.5) * 6 * s2, life: 1, vy: 0.06 + Math.random() * 0.16, green: true }));
   sl.core.push(bx, by);
-  if (sl.core.length > 40) sl.core.splice(0, sl.core.length - 40);
+  const cap = 2 * trailPoints(card, 20);
+  if (sl.core.length > cap) sl.core.splice(0, sl.core.length - cap);
 
   const spr = tailSprite();
   ctx.save();
@@ -615,6 +625,16 @@ function witchEyes(ctx, s, t, fade) {
   ctx.restore();
 }
 
+// Gone once the flyer and everything it trails have left the card, so the
+// tail does not vanish while its end is still in view.
+function flownOut(card, sl, w) {
+  const out = 30 * sl.s + 40 * (card._animationSpeed || 1);
+  if (sl.dir > 0 ? sl.x < w + out : sl.x > -out) return false;
+  const edge = 10 * sl.s;
+  const inView = (p) => p.x > -edge && p.x < w + edge;
+  return !sl.dust.some(inView) && !(sl.puffs || []).some(inView);
+}
+
 export function drawSleigh(card, ctx, w, h, t) {
   const night = card._isTimeNight;
   const fade = card._layerFadeProgress ? card._layerFadeProgress.stars : 1;
@@ -629,16 +649,20 @@ export function drawSleigh(card, ctx, w, h, t) {
     const moon = card._getCelestialPosition(w, h);
     const r = (card._celestialSize ? card._celestialSize / 2 : 31) * 0.85;
     const dir = moon.x > w / 2 ? -1 : 1; // fly towards the open side first
-    const startX = dir > 0 ? -80 : w + 80;
+    const kind = card._season && card._season.halloween ? "witch" : "sleigh";
+    const s = Math.max(1, r / 19);
+    // Off the card up to the tip: the broom handle, or Rudolph's nose.
+    const lead = (kind === "witch" ? 20 : 66) * s;
+    const startX = dir > 0 ? -lead : w + lead;
     card._sleigh = {
-      kind: card._season && card._season.halloween ? "witch" : "sleigh",
+      kind,
       x: startX,
       dir,
       // Through the lower half of the moon, rising gently.
       baseY: moon.y + r * 0.18,
       moonX: moon.x,
       climb: -0.05,
-      s: Math.max(1, r / 19),
+      s,
       phase: 0,
       dust: [],
     };
@@ -652,8 +676,9 @@ export function drawSleigh(card, ctx, w, h, t) {
   const y = sl.baseY + (sl.x - sl.moonX) * sl.climb * sl.dir + Math.sin(sl.phase * 0.18) * 1.2;
   if (sl.kind === "witch" && card._witchTrail !== false) drawWitchTail(card, ctx, sl, y, fade, fs);
   // A faint trail of glitter behind the sleigh.
-  if (sl.kind === "sleigh" && Math.random() < 0.7 * fs)
-    sl.dust.push({ x: sl.x - sl.dir * 10 * sl.s, y: y + 4 * sl.s, life: 1, vy: 0.08 + Math.random() * 0.12 });
+  if (sl.kind === "sleigh")
+    emit(0.7 * fs, () =>
+      sl.dust.push({ x: sl.x - sl.dir * 10 * sl.s, y: y + 4 * sl.s, life: 1, vy: 0.08 + Math.random() * 0.12 }));
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
   for (let i = sl.dust.length - 1; i >= 0; i--) {
@@ -683,7 +708,7 @@ export function drawSleigh(card, ctx, w, h, t) {
     witchShape(ctx, s * 1.15, sl.phase);
     if (card._witchEyes !== false) witchEyes(ctx, s * 1.15, t, fade);
     ctx.restore();
-    if ((sl.dir > 0 && sl.x > w + 120) || (sl.dir < 0 && sl.x < -120)) card._sleigh = null;
+    if (flownOut(card, sl, w)) card._sleigh = null;
     return;
   }
   sleighShape(ctx, 0, 0, s);
@@ -710,7 +735,7 @@ export function drawSleigh(card, ctx, w, h, t) {
   ctx.fillStyle = g;
   ctx.fillRect(nx - 4 * s, ny - 4 * s, 8 * s, 8 * s);
   ctx.restore();
-  if ((sl.dir > 0 && sl.x > w + 120) || (sl.dir < 0 && sl.x < -120)) card._sleigh = null;
+  if (flownOut(card, sl, w)) card._sleigh = null;
 }
 
 // ---------- fireworks ----------
@@ -869,7 +894,7 @@ export function drawFireworks(card, ctx, w, h, intensity) {
   const fw = card._fw;
   const fs = card._frameScale || 1;
   const night = card._isTimeNight;
-  // Rockets per second: the show at midnight, now and then in the evening.
+  // Rockets per second: the show around midnight, now and then in the evening.
   if (night && intensity > 0 && fw.rockets.length < 5) {
     const perSecond = intensity >= 1 ? 1.1 : intensity * 1.2;
     if (Math.random() < (perSecond / 30) * fs) launch(card, w, h);
@@ -1005,7 +1030,10 @@ export function drawSeasonAir(card, ctx, w, h) {
   if (!mode || mode === "off" || !card._season) return;
   const s = card._season;
   const p = card._seasonParts;
-  if ((s.christmas || s.halloween) && p.flyovers) drawSleigh(card, ctx, w, h, performance.now() / 1000);
+  const flyer = s.halloween ? "witch" : s.sleigh ? "sleigh" : null;
+  // A flight cut short by the end of its season must not go on in the next.
+  if (card._sleigh && card._sleigh.kind !== flyer) card._sleigh = null;
+  if (flyer && p.flyovers) drawSleigh(card, ctx, w, h, performance.now() / 1000);
   if (p.fireworks) drawFireworks(card, ctx, w, h, s.nye);
 }
 

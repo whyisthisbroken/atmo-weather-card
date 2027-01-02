@@ -128,7 +128,7 @@ const SECTION_HELP = {
     "effects.html#birds--planes",
   ],
   seasons: [
-    "Off unless you switch it on. Automatic follows the date in your Home Assistant time zone: fairy lights and the sleigh from 1 December to 6 January, the star on 24 and 25 December, fireworks on New Year's Eve, pumpkins and a witch from 25 to 31 October, and many more shooting stars on the nights of the big meteor showers.",
+    "Off unless you switch it on. Automatic follows the date in your Home Assistant time zone: fairy lights from 1 December to 6 January, the sleigh from 1 to 25 December, the star on 24 and 25 December, fireworks on New Year's Eve, pumpkins and a witch from 25 to 31 October, and many more shooting stars on the nights of the big meteor showers.",
     "effects.html#seasons",
   ],
   image_time: [
@@ -446,7 +446,7 @@ const HELPERS = Object.freeze({
   seasonal_flyovers:
     "Now and then at night, in any weather, across the moon: the sleigh at Christmas, a witch with a green tail at Halloween.",
   seasonal_star: "On the nights of 24 and 25 December, opposite the moon.",
-  seasonal_fireworks: "A few rockets on the evening of 31 December, the show at midnight. In any weather.",
+  seasonal_fireworks: "On 31 December a few rockets from sunset, the big show from 23:45 to 00:30, then fewer and fewer until 02:00. In any weather.",
   seasonal_meteors:
     "Many more shooting stars on the nights of the Quadrantids, Lyrids, Eta Aquariids, Perseids, Orionids, Leonids and Geminids, all from one point in the sky.",
 });

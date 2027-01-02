@@ -292,7 +292,7 @@
       <details class="group" data-group="seasons">
         <summary><span class="g-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10,21V18H3L8,13H5L10,8H7L12,3L17,8H14L19,13H16L21,18H14V21H10Z"/></svg></span><span class="g-title">Seasons</span><span class="g-sum" id="sum-seasons"></span></summary>
         <div class="g-body">
-        <p class="desc">Off unless you switch it on. Automatic follows the date: fairy lights and the sleigh from 1 December to 6 January, the star on 24 and 25 December, fireworks on New Year's Eve, pumpkins and a witch from 25 to 31 October, and many more shooting stars on the nights of the big meteor showers. The other buttons show one season whatever the date.</p>
+        <p class="desc">Off unless you switch it on. Automatic follows the date: fairy lights from 1 December to 6 January, the sleigh from 1 to 25 December, the star on 24 and 25 December, fireworks on New Year's Eve, pumpkins and a witch from 25 to 31 October, and many more shooting stars on the nights of the big meteor showers. The other buttons show one season whatever the date.</p>
         <div class="label">seasonal</div>
         <div class="buttons" id="season">
           <button data-v="off">Off</button>
@@ -330,7 +330,7 @@
         <div class="buttons">
           <button id="spawn-sleigh">Sleigh / witch</button>
           <button id="spawn-fw">Fireworks</button>
-          <button id="go-midnight">Go to 23:59 on 31 Dec</button>
+          <button id="go-midnight">Go to 23:44 on 31 Dec</button>
         </div>
         <div class="message" id="season-msg"></div>
         </div>
@@ -894,6 +894,8 @@
     document.querySelectorAll('#season-parts button').forEach((b) => b.addEventListener('click', () => { state.parts[b.dataset.v] = !state.parts[b.dataset.v]; apply(); }));
     document.getElementById('spawn-sleigh').addEventListener('click', () => {
       nightOnly('The sleigh and the witch fly at night, in any weather. Set the time of day to night first.');
+      const now = card._season;
+      if (isNight() && now && !now.sleigh && !now.halloween) { msg.textContent = 'No sleigh or witch on this date: the sleigh flies from 1 to 25 December, the witch from 25 to 31 October.'; return; }
       card._sleigh = null; card._forceSleigh = true;
     });
     document.getElementById('spawn-fw').addEventListener('click', () => {
@@ -905,16 +907,16 @@
       setDate('12-31');
       // Automatic, so the date brings the fireworks.
       state.season = 'auto';
-      state.minutes = 1435; apply();
-      // Let the demo clock run from 23:59, so midnight comes.
-      const t0 = RealDate.now(), base = today.getTime() + 1439 * 60e3;
+      state.minutes = 1425; apply();
+      // Let the demo clock run from 23:44, so the big show comes.
+      const t0 = RealDate.now(), base = today.getTime() + 1424 * 60e3;
       demoNow = base;
       runningClock = setInterval(() => {
         // Moving the time of day yourself stops it.
-        if (state.minutes !== 1435) return stopRunningClock();
+        if (state.minutes !== 1425) return stopRunningClock();
         demoNow = base + (RealDate.now() - t0);
       }, 250);
-      msg.textContent = 'The clock runs from 23:59: midnight is a minute away.';
+      msg.textContent = 'The clock runs from 23:44: the big show is a minute away.';
     });
     refresh();
   }

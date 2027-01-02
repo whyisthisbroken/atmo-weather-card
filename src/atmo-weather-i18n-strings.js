@@ -622,7 +622,7 @@ export const TRANSLATION_ROWS = [
   // Seasons.
   ["Seasons", "Jahreszeiten"],
   ["Christmas, New Year's Eve, Halloween and meteor nights", "Weihnachten, Silvester, Halloween und Sternschnuppen-Nächte"],
-  ["Off unless you switch it on. Automatic follows the date in your Home Assistant time zone: fairy lights and the sleigh from 1 December to 6 January, the star on 24 and 25 December, fireworks on New Year's Eve, pumpkins and a witch from 25 to 31 October, and many more shooting stars on the nights of the big meteor showers.", "Aus, bis du es einschaltest. Automatisch folgt dem Datum in der Zeitzone deines Home Assistant: Lichterkette und Schlitten vom 1. Dezember bis 6. Januar, der Stern am 24. und 25. Dezember, Feuerwerk an Silvester, Kürbisse und eine Hexe vom 25. bis 31. Oktober und viel mehr Sternschnuppen in den Nächten der großen Meteorströme."],
+  ["Off unless you switch it on. Automatic follows the date in your Home Assistant time zone: fairy lights from 1 December to 6 January, the sleigh from 1 to 25 December, the star on 24 and 25 December, fireworks on New Year's Eve, pumpkins and a witch from 25 to 31 October, and many more shooting stars on the nights of the big meteor showers.", "Aus, bis du es einschaltest. Automatisch folgt dem Datum in der Zeitzone deines Home Assistant: Lichterkette vom 1. Dezember bis 6. Januar, der Schlitten vom 1. bis 25. Dezember, der Stern am 24. und 25. Dezember, Feuerwerk an Silvester, Kürbisse und eine Hexe vom 25. bis 31. Oktober und viel mehr Sternschnuppen in den Nächten der großen Meteorströme."],
   ["Seasonal effects", "Jahreszeitliche Effekte"],
   ["Fairy lights", "Lichterkette"],
   ["Fairy lights and pumpkins", "Lichterkette und Kürbisse"],
@@ -634,7 +634,7 @@ export const TRANSLATION_ROWS = [
   ["Along the top edge: lights at Christmas, pumpkin lanterns at Halloween. Dimmer by day.", "Am oberen Rand: Lichter zu Weihnachten, Kürbislaternen zu Halloween. Tagsüber schwächer."],
   ["Now and then at night, in any weather, across the moon: the sleigh at Christmas, a witch with a green tail at Halloween.", "Ab und zu nachts bei jedem Wetter vor dem Mond: der Schlitten zu Weihnachten, eine Hexe mit grünem Schweif zu Halloween."],
   ["On the nights of 24 and 25 December, opposite the moon.", "In den Nächten des 24. und 25. Dezember, gegenüber dem Mond."],
-  ["A few rockets on the evening of 31 December, the show at midnight. In any weather.", "Am Abend des 31. Dezember ein paar Raketen, um Mitternacht das große Feuerwerk. Bei jedem Wetter."],
+  ["On 31 December a few rockets from sunset, the big show from 23:45 to 00:30, then fewer and fewer until 02:00. In any weather.", "Am 31. Dezember ab Sonnenuntergang ein paar Raketen, von 23:45 bis 00:30 das große Feuerwerk, danach immer weniger bis 02:00. Bei jedem Wetter."],
   ["Many more shooting stars on the nights of the Quadrantids, Lyrids, Eta Aquariids, Perseids, Orionids, Leonids and Geminids, all from one point in the sky.", "Viel mehr Sternschnuppen in den Nächten der Quadrantiden, Lyriden, Eta-Aquariiden, Perseiden, Orioniden, Leoniden und Geminiden, alle von einem Punkt am Himmel aus."],
   ["Automatic by date", "Automatisch nach Datum"],
   ["Always Christmas", "Immer Weihnachten"],

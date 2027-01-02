@@ -107,8 +107,8 @@ function setDate(value) {
 }
 // What this season has to show, and the buttons for it.
 function playSeason() {
-  const { christmas, halloween, nye } = seasonAt(new Date(), season);
-  $("fly").hidden = !christmas && !halloween;
+  const { sleigh, halloween, nye } = seasonAt(new Date(), season);
+  $("fly").hidden = !sleigh && !halloween;
   $("fly").textContent = halloween ? "Send the witch" : "Send the sleigh";
   $("rockets").hidden = !nye;
   // The card looks at the date once a second; here the day changes at once.
@@ -118,7 +118,7 @@ function playSeason() {
 }
 $("season-date").addEventListener("change", (e) => {
   setDate(e.target.value);
-  // The show at midnight: the clock stands still at five past twelve.
+  // The big show: the clock stands still at five past twelve.
   if (e.target.value === "01-01") state.minutes = 5;
   else if (!isNight(state.minutes) || state.minutes === 5) state.minutes = NIGHT;
   playSeason();

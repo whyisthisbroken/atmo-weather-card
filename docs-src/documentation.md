@@ -1396,7 +1396,7 @@ The sun and moon share a single position and the card swaps them based on your `
 
 | Option                | Type     | Default    | Description                                                                                                                                                                                                                                                             |
 | :-------------------- | :------- | :--------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `celestial_size`      | `number` | `62`       | Overrides the sun/moon diameter in pixels.                                                                                                                                                                                                                              |
+| `celestial_size`      | `number` | `62`       | Overrides the sun/moon diameter in pixels. The sleigh and the witch of the [Seasons](#seasons) grow with the moon: at `124` they are twice as big as at `62`. Below about `45` they stay the same size, so you can still make them out.                                                                                                                                                                                                                              |
 | `celestial_position`  | `string` | `fixed`    | How the sun and moon are positioned. `fixed` uses the `celestial_alignment`, `celestial_x`, and `celestial_y` values. `dynamic_sun` animates the sun across the sky following the real solar arc (moon stays fixed). `dynamic_both` animates both the sun and the moon. |
 | `celestial_alignment` | `string` | `top-left` | Where the sun and moon anchor inside the card. Uses a 9-cell grid (e.g., `top-left`, `center`, `bottom-right`). Also accepts `left`, `right` as shorthand.                                                                                                              |
 | `celestial_x`         | `number` | `0`        | Horizontal offset in pixels from the anchored position.                                                                                                                                                                                                                 |
@@ -2789,13 +2789,14 @@ Christmas, New Year's Eve, Halloween and the nights of the big meteor showers. O
 
 | When | What you see |
 | :--- | :--- |
-| 1 December to 6 January | Fairy lights along the top edge, and now and then at night Santa's sleigh with his reindeer across the moon, in front of the clouds and in any weather. |
+| 1 December to 6 January | Fairy lights along the top edge. |
+| 1 to 25 December | Now and then at night Santa's sleigh with his reindeer across the moon, in front of the clouds and in any weather. |
 | 24 and 25 December | The Christmas star at night, high up opposite the moon. |
-| 31 December | A few rockets from 18:00, the big show from midnight for about a quarter of an hour, fading out until 01:00. The rockets burst in front of the clouds in any weather, and their light colours the clouds and the haze. |
+| 31 December | A few rockets from sunset, which the card reads from your `sun_entity`, the big show from 23:45 to 00:30, then fewer and fewer until 02:00. The rockets burst in front of the clouds in any weather, and their light colours the clouds and the haze. |
 | 25 to 31 October | Pumpkin lanterns along the top edge, and at night a witch with her cat on a broom, trailing a green comet tail, in front of the clouds and in any weather. |
 | Meteor shower nights | Up to six times as many shooting stars, all flying straight away from one point in the sky: Quadrantids (3 January), Lyrids (22 April), Eta Aquariids (6 May), Perseids (12 August), Orionids (21 October), Leonids (17 November), Geminids (14 December), and a little more on the nights around each peak. |
 
-A night counts until 06:00 the next morning, so the meteor shower of the 12th still runs at 02:00 on the 13th.
+A night counts until 06:00 the next morning, so the meteor shower of the 12th still runs at 02:00 on the 13th, and the sleigh makes its last flights in the early hours of 26 December.
 
 <p align="center"><img src="images/seasons-fireworks.webp" alt="New Year's Eve under a cloudy sky: the fireworks burst in front of the clouds and colour them" width="560" /></p>
 

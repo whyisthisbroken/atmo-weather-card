@@ -36,14 +36,31 @@ test("Christmas runs from 1 December to 6 January, the star on 24 and 25 Decembe
   assert.equal(at("2026-12-26T20:00:00").eve, false);
 });
 
-test("New Year's Eve: a few rockets from 18:00, the show at midnight, faded out by 01:00", () => {
-  assert.equal(at("2026-12-31T17:00:00").nye, 0);
-  assert.equal(at("2026-12-31T19:00:00").nye, 0.06);
-  assert.equal(at("2026-12-31T23:59:50").nye, 1);
-  assert.equal(at("2027-01-01T00:10:00").nye, 1);
-  assert.equal(at("2027-01-01T00:20:00").nye, 0.45);
-  assert.equal(at("2027-01-01T00:40:00").nye, 0.08);
-  assert.equal(at("2027-01-01T01:10:00").nye, 0);
+test("the sleigh flies from 1 December through the night of the 25th, not at New Year", () => {
+  assert.equal(at("2026-11-30T22:00:00").sleigh, false);
+  assert.equal(at("2026-12-01T20:00:00").sleigh, true);
+  assert.equal(at("2026-12-25T22:00:00").sleigh, true);
+  assert.equal(at("2026-12-26T05:59:00").sleigh, true);
+  for (const day of ["2026-12-26T06:00:00", "2026-12-26T20:00:00", "2026-12-31T22:00:00", "2027-01-01T20:00:00", "2027-01-06T20:00:00"]) {
+    assert.equal(at(day).sleigh, false, day);
+    assert.equal(at(day).christmas, true, day + ": the lights stay");
+  }
+  const july = new Date("2026-07-01T22:00:00Z");
+  assert.equal(seasonAt(july, "christmas", "UTC").sleigh, true);
+  assert.equal(seasonAt(july, "new_year", "UTC").sleigh, false);
+});
+
+test("New Year's Eve: a few rockets, the show from 23:45 to 00:30, faded out by 02:00", () => {
+  assert.equal(at("2026-12-31T13:00:00").nye, 0);
+  assert.equal(at("2026-12-31T15:30:00").nye, 0.06);
+  assert.equal(at("2026-12-31T23:44:00").nye, 0.06);
+  assert.equal(at("2026-12-31T23:45:00").nye, 1);
+  assert.equal(at("2027-01-01T00:29:00").nye, 1);
+  const fading = ["00:30", "00:45", "01:00", "01:30", "01:55"].map((t) => at("2027-01-01T" + t + ":00").nye);
+  assert.ok(fading[0] < 1 && fading.at(-1) > 0, String(fading));
+  assert.ok(fading.every((v, i) => !i || v < fading[i - 1]), "fewer and fewer: " + fading);
+  assert.equal(at("2027-01-01T02:00:00").nye, 0);
+  assert.equal(at("2027-01-01T20:00:00").nye, 0);
   assert.equal(at("2026-06-30T23:59:59").nye, 0);
 });
 
@@ -71,7 +88,7 @@ test("the date is read in Home Assistant's time zone", () => {
   const instant = new Date("2026-12-31T23:30:00Z");
   assert.equal(seasonAt(instant, "auto", "UTC").nye, 0.06);
   // Berlin is already in the new year, at 00:30.
-  assert.equal(seasonAt(instant, "auto", "Europe/Berlin").nye, 0.08);
+  assert.equal(seasonAt(instant, "auto", "Europe/Berlin").nye, 0.9);
   assert.equal(seasonAt(instant, "auto", "America/New_York").nye, 0.06);
   // Tokyo: 08:30 on 1 January, the show is long over.
   assert.equal(seasonAt(instant, "auto", "Asia/Tokyo").nye, 0);
@@ -85,7 +102,7 @@ test("the date is read in Home Assistant's time zone", () => {
 
 test("off shows nothing; one season can be shown whatever the date", () => {
   const july = new Date("2026-07-01T22:00:00Z");
-  assert.deepEqual(seasonAt(july, "off", "UTC"), { christmas: false, eve: false, nye: 0, halloween: false, meteors: null });
+  assert.deepEqual(seasonAt(july, "off", "UTC"), { christmas: false, sleigh: false, eve: false, nye: 0, halloween: false, meteors: null });
   assert.equal(seasonAt(july, "christmas", "UTC").christmas, true);
   assert.equal(seasonAt(july, "christmas", "UTC").eve, true);
   assert.equal(seasonAt(july, "new_year", "UTC").nye, 1);
@@ -205,6 +222,84 @@ test("the witch trails a green comet tail and has glowing eyes", () => {
   off._forceSleigh = true;
   drawSeason(off);
   assert.ok(!off._sleigh);
+});
+
+test("on New Year's Eve the first rockets come with sunset, whatever the clock says", () => {
+  seedRandom(7);
+  const card = fakeCard({ seasonal: "auto" }, { _isTimeNight: false });
+  // 16:10 on 31 December, the sun still up for a moment, then below the horizon.
+  const twoMinutes = () => {
+    let rockets = 0;
+    for (let i = 0; i < 3600; i++) {
+      Object.assign(card, { _season: at("2026-12-31T16:10:00"), _seasonAt: performance.now() });
+      drawSeason(card);
+      rockets += card._fw.rockets.length;
+    }
+    return rockets;
+  };
+  assert.equal(twoMinutes(), 0, "none by day");
+  card._isTimeNight = true;
+  assert.ok(twoMinutes() > 0, "rockets after sunset");
+});
+
+test("no sleigh takes off at New Year", () => {
+  const card = fakeCard({ seasonal: "new_year" });
+  card._forceSleigh = true;
+  for (let i = 0; i < 5; i++) drawSeason(card);
+  assert.ok(!card._sleigh);
+});
+
+test("a flight cut short by the end of its season does not go on in the next", () => {
+  const card = fakeCard({ seasonal: "halloween" });
+  card._forceSleigh = true;
+  for (let i = 0; i < 30; i++) drawSeason(card);
+  assert.equal(card._sleigh.kind, "witch");
+  // 1 November, 06:00: Halloween is over while she is still in the air.
+  const during = (season) => Object.assign(card, { _season: { ...seasonAt(new Date(), "off"), ...season }, _seasonAt: performance.now() });
+  during({});
+  drawSeason(card);
+  assert.equal(card._sleigh, null);
+  during({ halloween: true });
+  card._forceSleigh = true;
+  drawSeason(card);
+  during({ christmas: true, sleigh: true });
+  drawSeason(card);
+  assert.notEqual(card._sleigh && card._sleigh.kind, "witch", "no witch at Christmas");
+});
+
+test("the sleigh and the witch come in and leave without a jump, whatever the moon's size", () => {
+  for (const seasonal of ["christmas", "halloween"])
+    for (const size of [40, 62, 120, 200])
+      for (const moonX of [0.3, 0.7]) {
+        const name = seasonal + ", " + size + " px, moon at " + moonX;
+        const card = fakeCard({ seasonal }, { _celestialSize: size, _getCelestialPosition: () => ({ x: 400 * moonX, y: 60 }) });
+        card._forceSleigh = true;
+        drawSeason(card);
+        const first = card._sleigh;
+        const tip = (seasonal === "halloween" ? 16 * 1.15 : 65) * first.s;
+        assert.ok(first.dir > 0 ? first.x + tip < 2 : first.x - tip > 398, name + ": starts off the card");
+        for (let i = 0; i < 5000 && card._sleigh === first; i++) drawSeason(card);
+        assert.notEqual(card._sleigh, first, name + ": leaves");
+        const left = [...first.dust, ...(first.puffs || [])].filter((p) => p.x > 0 && p.x < 400);
+        assert.equal(left.length, 0, name + ": nothing of the trail is cut off");
+      }
+});
+
+test("the witch's tail is as long and as dense at every frame rate", () => {
+  const tail = (fps) => {
+    seedRandom(5);
+    const card = fakeCard({ seasonal: "halloween" }, { _frameScale: 30 / fps, _perfFps: fps });
+    card._forceSleigh = true;
+    for (let i = 0; i < fps * 6; i++) drawSeason(card);
+    const { core, puffs } = card._sleigh;
+    return { length: Math.abs(core.at(-2) - core[0]), puffs: puffs.length };
+  };
+  const base = tail(30);
+  for (const fps of [15, 20, 60]) {
+    const other = tail(fps);
+    assert.ok(Math.abs(other.length / base.length - 1) < 0.1, fps + " fps: core " + other.length + " / " + base.length);
+    assert.ok(Math.abs(other.puffs / base.puffs - 1) < 0.15, fps + " fps: puffs " + other.puffs + " / " + base.puffs);
+  }
 });
 
 test("the sleigh and the witch fly in front of the clouds in any weather", () => {
