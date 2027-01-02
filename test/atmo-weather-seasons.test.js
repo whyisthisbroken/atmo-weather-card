@@ -285,6 +285,29 @@ test("the sleigh and the witch come in and leave without a jump, whatever the mo
       }
 });
 
+test("hat and antlers stay below the lights, or on the card without them", () => {
+  for (const seasonal of ["christmas", "halloween"])
+    for (const seasonal_lights of [true, false])
+      for (const size of [40, 62, 120])
+        for (const moon of [{ x: 31, y: 31 }, { x: 369, y: 31 }, { x: 200, y: 20 }, { x: 120, y: 120 }]) {
+          const card = fakeCard({ seasonal, seasonal_lights }, { _celestialSize: size, _getCelestialPosition: () => moon });
+          card._forceSleigh = true;
+          let top = Infinity;
+          const frame = () => {
+            const { ctx } = recorder();
+            ctx.translate = (x, y) => {
+              if (card._sleigh && x === card._sleigh.x && x > 0 && x < 400) top = Math.min(top, y - 19 * card._sleigh.s);
+            };
+            drawSeasonSky(card, recorder().ctx, 400, 200);
+            drawSeasonAir(card, ctx, 400, 200);
+          };
+          frame();
+          for (const first = card._sleigh; card._sleigh === first; ) frame();
+          const name = [seasonal, seasonal_lights, size, moon.x, moon.y].join(", ");
+          assert.ok(top >= (seasonal_lights ? 22 : 2), name + ": " + top);
+        }
+});
+
 test("the witch's tail is as long and as dense at every frame rate", () => {
   const tail = (fps) => {
     seedRandom(5);

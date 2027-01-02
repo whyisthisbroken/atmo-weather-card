@@ -654,14 +654,21 @@ export function drawSleigh(card, ctx, w, h, t) {
     // Off the card up to the tip: the broom handle, or Rudolph's nose.
     const lead = (kind === "witch" ? 20 : 66) * s;
     const startX = dir > 0 ? -lead : w + lead;
+    // Hat and antlers reach about 19 units above the middle: they stay below
+    // the lights, or on the card without them. With a high moon the flight
+    // starts lower and climbs less, in one straight line.
+    const lights = card._seasonParts && card._seasonParts.lights;
+    const highest = Math.min(h * 0.7, 19 * s + (lights ? 24 : 4));
+    // Through the lower half of the moon, rising gently.
+    const baseY = Math.max(moon.y + r * 0.18, highest);
+    const ahead = Math.max(1, dir > 0 ? w - moon.x : moon.x);
     card._sleigh = {
       kind,
       x: startX,
       dir,
-      // Through the lower half of the moon, rising gently.
-      baseY: moon.y + r * 0.18,
+      baseY,
       moonX: moon.x,
-      climb: -0.05,
+      climb: -Math.min(0.05, (baseY - highest) / ahead),
       s,
       phase: 0,
       dust: [],

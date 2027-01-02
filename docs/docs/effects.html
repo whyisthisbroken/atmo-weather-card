@@ -735,7 +735,7 @@ fauna_plane_speed: 1.5 # Planes 50% faster</code></pre></div><h3 id="seasons"><a
 </tr>
 <tr>
 <td data-label="When" style="text-align:left">31 December</td>
-<td data-label="What you see" style="text-align:left">A few rockets from sunset, which the card reads from your <code>sun_entity</code>, the big show from 23:45 to 00:30, then fewer and fewer until 02:00. The rockets burst in front of the clouds in any weather, and their light colours the clouds and the haze.</td>
+<td data-label="What you see" style="text-align:left">A few rockets from sunset, the big show from 23:45 to 00:30, then fewer and fewer until 02:00. The rockets burst in front of the clouds in any weather, and their light colours the clouds and the haze.</td>
 </tr>
 <tr>
 <td data-label="When" style="text-align:left">25 to 31 October</td>
@@ -805,7 +805,47 @@ fauna_plane_speed: 1.5 # Planes 50% faster</code></pre></div><h3 id="seasons"><a
 weather_entity: weather.your_weather_entity
 seasonal: auto # follows the date
 seasonal_lights_style: multi # colourful Christmas lights
-seasonal_fireworks: false # no fireworks on New Year's Eve</code></pre></div><h3 id="animation"><a class="anchor" href="#animation" aria-hidden="true">#</a>Animation</h3>
+seasonal_fireworks: false # no fireworks on New Year's Eve</code></pre></div><h4 id="sleigh-and-witch"><a class="anchor" href="#sleigh-and-witch" aria-hidden="true">#</a>Sleigh and witch</h4>
+<ul>
+<li><strong>When:</strong> only while it is night on the card, so from sunset to sunrise. A flight that is still under way at sunrise ends there.</li>
+<li><strong>How often:</strong> at random, about twelve times an hour on average. Two flights can follow each other closely, and then it can stay quiet for ten minutes or more. The card does not count flights, so there is no limit per night.</li>
+<li><strong>How many:</strong> one at a time on each card. With two cards on a dashboard, each has its own.</li>
+<li><strong>The flight:</strong> it starts on the side where the moon stands, passes the moon first and then crosses the rest of the sky, always below the fairy lights or pumpkins. That takes about 17 seconds on a card 450 px wide, longer on a wider one. <code>animation_speed</code> makes it faster or slower.</li>
+<li><strong>Size:</strong> it grows with the moon, see <code>celestial_size</code> under <a href="appearance.html#sun--moon">Sun &amp; Moon</a>.</li>
+</ul>
+<h4 id="new-years-eve"><a class="anchor" href="#new-years-eve" aria-hidden="true">#</a>New Year&#39;s Eve</h4>
+<div class="table"><table>
+<thead>
+<tr>
+<th style="text-align:left">Time</th>
+<th style="text-align:left">Rockets on average</th>
+</tr>
+</thead>
+<tbody><tr>
+<td data-label="Time" style="text-align:left">31 December, from sunset</td>
+<td data-label="Rockets on average" style="text-align:left">About 4 a minute</td>
+</tr>
+<tr>
+<td data-label="Time" style="text-align:left">23:45 to 00:30</td>
+<td data-label="Rockets on average" style="text-align:left">About 60 a minute, the big show</td>
+</tr>
+<tr>
+<td data-label="Time" style="text-align:left">00:30 to 02:00</td>
+<td data-label="Rockets on average" style="text-align:left">Fewer and fewer: just under 30 a minute at 01:00, about 7 at 01:30</td>
+</tr>
+<tr>
+<td data-label="Time" style="text-align:left">From 02:00</td>
+<td data-label="Rockets on average" style="text-align:left">None</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Sunset</strong> comes from your <code>sun_entity</code>. Without it the card always shows day and there are no fireworks, unless <code>theme_entity</code> reports night or <code>card_color_mode</code> is <code>night</code>. Nothing starts before 14:00, even where the sun does not rise in winter.</li>
+<li><strong>The rockets</strong> start at random along the lower edge and burst in the upper half of the card, as one of six kinds: peony, chrysanthemum, ring, willow, crackle or two-coloured.</li>
+<li><strong>The layers:</strong> in front of the clouds, behind your house image and the text.</li>
+<li><strong>The sleigh</strong> does not fly any more at New Year, the fairy lights stay on until 6 January.</li>
+<li><strong>To try it out,</strong> set <code>seasonal: new_year</code>: the big show then runs all night, every night.</li>
+</ul>
+<h3 id="animation"><a class="anchor" href="#animation" aria-hidden="true">#</a>Animation</h3>
 <div class="table"><table>
 <thead>
 <tr>

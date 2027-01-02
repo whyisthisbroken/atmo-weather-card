@@ -2792,7 +2792,7 @@ Christmas, New Year's Eve, Halloween and the nights of the big meteor showers. O
 | 1 December to 6 January | Fairy lights along the top edge. |
 | 1 to 25 December | Now and then at night Santa's sleigh with his reindeer across the moon, in front of the clouds and in any weather. |
 | 24 and 25 December | The Christmas star at night, high up opposite the moon. |
-| 31 December | A few rockets from sunset, which the card reads from your `sun_entity`, the big show from 23:45 to 00:30, then fewer and fewer until 02:00. The rockets burst in front of the clouds in any weather, and their light colours the clouds and the haze. |
+| 31 December | A few rockets from sunset, the big show from 23:45 to 00:30, then fewer and fewer until 02:00. The rockets burst in front of the clouds in any weather, and their light colours the clouds and the haze. |
 | 25 to 31 October | Pumpkin lanterns along the top edge, and at night a witch with her cat on a broom, trailing a green comet tail, in front of the clouds and in any weather. |
 | Meteor shower nights | Up to six times as many shooting stars, all flying straight away from one point in the sky: Quadrantids (3 January), Lyrids (22 April), Eta Aquariids (6 May), Perseids (12 August), Orionids (21 October), Leonids (17 November), Geminids (14 December), and a little more on the nights around each peak. |
 
@@ -2817,6 +2817,29 @@ seasonal: auto # follows the date
 seasonal_lights_style: multi # colourful Christmas lights
 seasonal_fireworks: false # no fireworks on New Year's Eve
 ```
+
+#### Sleigh and witch
+
+- **When:** only while it is night on the card, so from sunset to sunrise. A flight that is still under way at sunrise ends there.
+- **How often:** at random, about twelve times an hour on average. Two flights can follow each other closely, and then it can stay quiet for ten minutes or more. The card does not count flights, so there is no limit per night.
+- **How many:** one at a time on each card. With two cards on a dashboard, each has its own.
+- **The flight:** it starts on the side where the moon stands, passes the moon first and then crosses the rest of the sky, always below the fairy lights or pumpkins. That takes about 17 seconds on a card 450 px wide, longer on a wider one. `animation_speed` makes it faster or slower.
+- **Size:** it grows with the moon, see `celestial_size` under [Sun & Moon](#sun--moon).
+
+#### New Year's Eve
+
+| Time | Rockets on average |
+| :--- | :--- |
+| 31 December, from sunset | About 4 a minute |
+| 23:45 to 00:30 | About 60 a minute, the big show |
+| 00:30 to 02:00 | Fewer and fewer: just under 30 a minute at 01:00, about 7 at 01:30 |
+| From 02:00 | None |
+
+- **Sunset** comes from your `sun_entity`. Without it the card always shows day and there are no fireworks, unless `theme_entity` reports night or `card_color_mode` is `night`. Nothing starts before 14:00, even where the sun does not rise in winter.
+- **The rockets** start at random along the lower edge and burst in the upper half of the card, as one of six kinds: peony, chrysanthemum, ring, willow, crackle or two-coloured.
+- **The layers:** in front of the clouds, behind your house image and the text.
+- **The sleigh** does not fly any more at New Year, the fairy lights stay on until 6 January.
+- **To try it out,** set `seasonal: new_year`: the big show then runs all night, every night.
 
 ### Animation
 
