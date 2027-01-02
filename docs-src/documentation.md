@@ -2820,6 +2820,8 @@ seasonal_fireworks: false # no fireworks on New Year's Eve
 
 #### Sleigh and witch
 
+<p align="center"><img src="images/seasons-flight.webp" alt="The witch with her green tail below the pumpkins, and the sleigh with its reindeer below the fairy lights" width="560" /></p>
+
 - **When:** only while it is night on the card, so from sunset to sunrise. A flight that is still under way at sunrise ends there.
 - **How often:** at random, about twelve times an hour on average. Two flights can follow each other closely, and then it can stay quiet for ten minutes or more. The card does not count flights, so there is no limit per night.
 - **How many:** one at a time on each card. With two cards on a dashboard, each has its own.
